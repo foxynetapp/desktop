@@ -1,0 +1,13 @@
+[package]
+name = "foxy-ipc"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+postcard.workspace = true
+anyhow.workspace = true
+foxy-core.workspace = true
+ureq = "3"

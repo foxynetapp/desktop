@@ -1,0 +1,2 @@
+*.patch -text
+crates/updater/tests/data/* -text

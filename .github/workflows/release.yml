@@ -1,0 +1,148 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+env:
+  # The foxy-core release this app is built against (github.com/foxynetapp/core).
+  CORE_REF: v1.0.0
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: desktop
+      - uses: actions/checkout@v4
+        with:
+          repository: foxynetapp/core
+          ref: ${{ env.CORE_REF }}
+          path: core
+      - if: runner.os == 'Linux'
+        uses: ./desktop/.github/actions/linux-deps
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/engines/go/go.mod
+          cache-dependency-path: desktop/engines/go/go.sum
+
+      - name: Version
+        shell: bash
+        working-directory: desktop
+        run: |
+          # v1.0.0-rc.1 → 1.0.0
+          v="${GITHUB_REF_NAME#v}"; v="${v%%-*}"
+          grep -q "^version = \"$v\"" Cargo.toml || { echo "::error::tag $GITHUB_REF_NAME doesn't match the version in Cargo.toml"; exit 1; }
+
+      - name: Engine library and default geo files
+        shell: bash
+        working-directory: desktop
+        run: |
+          ./engines/build.sh
+          ./engines/geo/fetch.sh
+
+      - name: Build
+        shell: bash
+        working-directory: desktop
+        # the portable service checks the engine library against the hashes built into it; FOXY_VERSION is the full
+        # tag (1.0.0-rc.1), so the updater knows a pre-release build
+        run: FOXY_VERSION="${GITHUB_REF_NAME#v}" FOXY_ENGINES_DIR="$PWD/engines/out" cargo build --release --locked -p foxy -p foxyctl -p foxy-service -p foxy-probe -p foxy-updater
+
+      - name: Windows portable zip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          New-Item -ItemType Directory -Force target\release\geo | Out-Null
+          Copy-Item engines\geo\out\*.dat target\release\geo
+          ./packaging/make-portable.ps1 -Out dist
+
+      - name: Windows setup program
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          # pinned: a changed file fails the release
+          $is = "$env:RUNNER_TEMP\innosetup-7.1.1-x64.exe"
+          Invoke-WebRequest -UseBasicParsing -Uri https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe -OutFile $is
+          if ((Get-FileHash $is -Algorithm SHA256).Hash -ne '8A5A6711C3766A6E5FB74F280BA0E3551E719CE94538D901FDBD1F8F9920B3F0') { throw 'Inno Setup download changed' }
+          Start-Process -Wait -FilePath $is -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$env:RUNNER_TEMP\inno"
+          ./packaging/make-setup.ps1 -Out dist -Iscc "$env:RUNNER_TEMP\inno\ISCC.exe"
+
+      - name: Microsoft Store package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: desktop
+        # the identity of the app's Partner Center reservation (repository variables)
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          if (-not ($env:MSIX_IDENTITY_NAME -and $env:MSIX_PUBLISHER -and $env:MSIX_PUBLISHER_DISPLAY_NAME)) {
+            "::notice::MSIX_IDENTITY_NAME, MSIX_PUBLISHER or MSIX_PUBLISHER_DISPLAY_NAME is not set: no Microsoft Store package"
+            exit 0
+          }
+          ./packaging/make-msix.ps1 -Out dist -Name $env:MSIX_IDENTITY_NAME -Publisher $env:MSIX_PUBLISHER -PublisherDisplayName $env:MSIX_PUBLISHER_DISPLAY_NAME
+
+      - name: Linux .deb, .rpm, PKGBUILD and AppImage
+        if: runner.os == 'Linux'
+        working-directory: desktop
+        run: |
+          sudo apt-get install -y -q --no-install-recommends libfuse2 rpm
+          ./packaging/linux/make-deb.sh
+          ./packaging/linux/make-rpm.sh
+          # the AUR PKGBUILD pinned to this release's .deb
+          deb=$(ls dist/foxy_*_amd64.deb)
+          sed -e "s/^_ver=.*/_ver=${GITHUB_REF_NAME#v}/" -e "s/^sha256sums=.*/sha256sums=('$(sha256sum "$deb" | cut -d' ' -f1)')/" \
+            packaging/arch/PKGBUILD > dist/PKGBUILD
+          cp packaging/arch/foxy.install dist/
+          # pinned: a changed file fails the release
+          curl -sSfL -o "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  $RUNNER_TEMP/appimagetool" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          curl -sSfL -o "$RUNNER_TEMP/runtime-x86_64" https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          echo "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  $RUNNER_TEMP/runtime-x86_64" | sha256sum -c -
+          APPIMAGETOOL="$RUNNER_TEMP/appimagetool" APPIMAGE_RUNTIME="$RUNNER_TEMP/runtime-x86_64" ./packaging/linux/make-appimage.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ runner.os }}
+          path: desktop/dist/*
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: desktop
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # the updater's signing key (PEM Ed25519); the app embeds its public half
+          FOXY_UPDATE_KEY: ${{ secrets.FOXY_UPDATE_KEY }}
+        run: |
+          cd dist && sha256sum $(ls | grep -v '\.sha256$') > SHA256SUMS
+          if [ -n "$FOXY_UPDATE_KEY" ]; then
+            ../desktop/packaging/sign-sums.sh SHA256SUMS "$GITHUB_REF_NAME"
+          else
+            echo "::warning::FOXY_UPDATE_KEY is not set: SHA256SUMS is unsigned, and the app's updater refuses this release"
+          fi
+          ls -l
+          pre=""; [[ "$GITHUB_REF_NAME" == *-* ]] && pre="--prerelease"
+          gh release create "$GITHUB_REF_NAME" * --repo "$GITHUB_REPOSITORY" --title "Foxy $GITHUB_REF_NAME" --generate-notes $pre

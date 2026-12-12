@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Foxy
+GenericName=VPN client
+Comment=Connect to your VPN servers and subscriptions
+Exec=foxy %u
+Icon=foxy
+Terminal=false
+Categories=Network;
+Keywords=VPN;proxy;WireGuard;V2Ray;Xray;sing-box;
+MimeType=x-scheme-handler/usub;
+StartupWMClass=foxy

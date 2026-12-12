@@ -1,0 +1,63 @@
+[package]
+name = "foxy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "foxy"
+path = "src/main.rs"
+
+[features]
+# Sample data instead of core and the service, for screenshots (FOXY_FIXTURE=connected|disconnected|connecting|error|empty,
+# FOXY_THEME=light|dark, FOXY_LANG=fa, FOXY_SCROLL=<px>). Never in release builds that ship.
+fixtures = []
+# Updates from the build-time FOXY_UPDATE_SOURCE instead of GitHub (see foxy-updater). Never in release builds that ship.
+test-source = ["foxy-updater/test-source"]
+
+[dependencies]
+gpui.workspace = true
+gpui_platform.workspace = true
+gpui_ce_elements.workspace = true
+# the same lyon GPUI tessellates with (Cargo.lock), for round stroke caps on the speed gauge
+lyon_tessellation = "=1.0.23"
+foxy-ipc.workspace = true
+foxy-core.workspace = true
+foxy-updater = { path = "../updater" }
+anyhow.workspace = true
+country-boundaries = "1.2.0"
+futures = "0.3.34"
+png = "0.18"
+# inflates the packed flag set (already in the tree through png)
+flate2 = "1"
+# the Share sheet's QR PNG (logo + modules); already in the tree through gpui
+resvg = "0.48.1"
+ureq = { version = "3", features = ["socks-proxy"] }
+serde.workspace = true
+serde_json = "1"
+# OS randomness for the editor's Generate actions (core shapes the bytes)
+getrandom = "0.3"
+rxing = { version = "0.9.4", default-features = false, features = ["qrcode", "encoders", "decoders", "encoding_rs", "multi_barcode_readers"] }
+# Add › QR: screens, and cameras (Media Foundation; V4L2 on Linux)
+xcap = "0.9.11"
+# camera MJPEG frames and xcap's images (already in the tree)
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+
+[build-dependencies]
+# logo.svg -> exe icon and tray icon (both already in the tree through gpui)
+resvg = "0.48.1"
+embed-resource = "3.0.12"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+nokhwa = { version = "0.10.11", default-features = false, features = ["input-v4l"] }
+tray-icon = "0.27.0"
+# the tray's own GTK loop (StatusNotifier through libayatana-appindicator; already in the tree through tray-icon)
+gtk = "0.19"
+
+[target.'cfg(windows)'.dependencies]
+nokhwa = { version = "0.10.11", default-features = false, features = ["input-msmf"] }
+windows = { version = "0.62", features = ["Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_System_Pipes", "Win32_System_Console", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_RemoteDesktop", "Win32_System_Threading", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinInet", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Globalization", "Win32_System_SystemInformation", "ApplicationModel_DataTransfer", "Foundation", "Win32_UI_Shell", "Win32_System_Com"] }
+windows-registry = "0.6"
+tray-icon = "0.27.0"

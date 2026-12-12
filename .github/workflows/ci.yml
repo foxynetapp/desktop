@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      core_ref:
+        description: foxy-core ref (tag, branch or commit) to build against
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The foxy-core release this app is built against (github.com/foxynetapp/core), checked out next to this repo.
+  CORE_REF: ${{ inputs.core_ref || 'v1.0.0' }}
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: build and unit tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: desktop
+      - uses: actions/checkout@v4
+        with:
+          repository: foxynetapp/core
+          ref: ${{ env.CORE_REF }}
+          path: core
+      - if: runner.os == 'Linux'
+        uses: ./desktop/.github/actions/linux-deps
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+      - name: Build and test
+        working-directory: desktop
+        run: cargo test --workspace --exclude foxy-e2e --locked
+      - name: Kill switch on nftables (root)
+        if: runner.os == 'Linux'
+        working-directory: desktop
+        run: sudo -E env "PATH=$PATH" cargo test -p foxy-service --locked -- --ignored nft_applies
+
+  engines:
+    name: engine library (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: engines/go/go.mod
+          cache-dependency-path: engines/go/go.sum
+      - name: Build
+        shell: bash
+        run: ./engines/build.sh
+      - name: Engine unit tests
+        if: runner.os == 'Linux'
+        working-directory: engines/go
+        run: go test ./...

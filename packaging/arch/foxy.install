@@ -1,0 +1,14 @@
+post_install() {
+  systemctl daemon-reload
+  echo "Start the Foxy service now and at boot: systemctl enable --now foxy-service"
+}
+post_upgrade() {
+  systemctl daemon-reload
+  systemctl try-restart foxy-service.service
+}
+pre_remove() {
+  systemctl disable --now foxy-service.service 2>/dev/null || true
+}
+post_remove() {
+  nft delete table inet foxy 2>/dev/null || true
+}

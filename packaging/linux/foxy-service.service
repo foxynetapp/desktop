@@ -1,0 +1,20 @@
+[Unit]
+Description=Foxy VPN service
+Documentation=https://github.com/foxynetapp/desktop
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/lib/foxy/foxy-service
+# SIGTERM tears the tunnel, routes, DNS and kill switch down before the process exits
+KillSignal=SIGTERM
+TimeoutStopSec=10
+Restart=on-failure
+RuntimeDirectory=foxy
+StateDirectory=foxy
+LogsDirectory=foxy
+LogsDirectoryMode=0700
+StateDirectoryMode=0700
+
+[Install]
+WantedBy=multi-user.target

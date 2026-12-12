@@ -1,0 +1,9 @@
+/target
+/dist
+# engine build output and the geo files fetch.sh stages: large binaries, rebuilt by script
+/engines/out
+/engines/out-linux
+/engines/geo/out
+*.dll
+*.so
+*.dat

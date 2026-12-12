@@ -1,0 +1,13 @@
+#!/bin/sh
+# The AppImage's entry point: `foxy` normally; `<appimage> foxy-service portable <suffix> <pid>` is how the app starts
+# its own service as root through pkexec (root mounts the image itself: a FUSE mount is private to its account).
+here=$(dirname "$(readlink -f "$0")")
+if [ "${1:-}" = foxy-service ]; then
+  shift
+  exec "$here/usr/lib/foxy/foxy-service" "$@"
+fi
+if [ "${1:-}" = foxyctl ]; then
+  shift
+  exec "$here/usr/lib/foxy/foxyctl" "$@"
+fi
+exec "$here/usr/lib/foxy/foxy" "$@"

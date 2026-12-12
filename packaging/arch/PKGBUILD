@@ -1,0 +1,27 @@
+# Maintainer: Foxynet.net <foxynetbot@gmail.com>
+# Repackages the release .deb (the same binaries for every distribution).
+pkgname=foxy-bin
+_ver=0.0.1
+pkgver=${_ver//-/_}
+pkgrel=1
+pkgdesc="VPN client for V2Ray, Xray, sing-box, WireGuard, AmneziaWG, IKEv2, L2TP, SSTP and PPTP servers"
+arch=('x86_64')
+url="https://github.com/foxynetapp/desktop"
+license=('GPL-3.0-or-later')
+depends=('gtk3' 'libayatana-appindicator' 'libxkbcommon-x11' 'wayland' 'vulkan-icd-loader' 'fontconfig' 'freetype2'
+         'dbus' 'mesa' 'nftables' 'iproute2' 'iputils' 'polkit')
+optdepends=('strongswan: IKEv2 and L2TP/IPsec (L2TP needs a build with IKEv1)'
+            'xl2tpd: L2TP'
+            'ppp: L2TP and PPTP'
+            'pptpclient: PPTP')
+provides=('foxy')
+conflicts=('foxy')
+install=foxy.install
+source=("https://github.com/foxynetapp/desktop/releases/download/v${_ver}/foxy_${_ver}_amd64.deb")
+sha256sums=('SKIP')
+options=('!strip' '!debug')
+
+package() {
+  bsdtar -xf data.tar.* -C "$pkgdir"
+  install -Dm0644 "$pkgdir/usr/share/doc/foxy/copyright" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

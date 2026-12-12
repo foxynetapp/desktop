@@ -1,0 +1,15 @@
+What Foxy installs on this computer
+
+Foxy is a VPN client. To connect, it needs these parts of Windows, so Setup installs or changes them:
+
+- A Windows service, FoxyService ("Foxy VPN service"), that runs as SYSTEM and starts with Windows. It sets up and takes down the VPN connections the Foxy app asks for. Only Foxy talks to it.
+
+- The Wintun network driver (from WireGuard), installed the first time you connect in TUN mode. Windows keeps it, as it does for every app that uses it.
+
+- While connected: routes, DNS settings and a Windows Firewall rule for the tunnel.
+
+- When the kill switch is on: Windows Filtering Platform rules that block traffic outside the VPN. They stay in place if Foxy stops unexpectedly, until you disconnect or uninstall Foxy.
+
+- Optionally, foxyctl (the command-line tool) on the system PATH, and a desktop shortcut.
+
+Uninstalling Foxy removes the service, the firewall and filtering rules, the files in the Foxy folder and in ProgramData\Foxy, and the PATH entry. Your servers and settings (in your AppData\Local\Foxy folder) are kept unless you choose to remove them.

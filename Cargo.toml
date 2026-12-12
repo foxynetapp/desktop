@@ -1,0 +1,26 @@
+[workspace]
+members = ["crates/app", "crates/ctl", "crates/service", "crates/updater", "crates/ipc", "crates/probe", "crates/engine", "tests/e2e"]
+# third_party/gpui-ce is its own workspace (vendored, patched); keep it out of ours.
+exclude = ["third_party"]
+resolver = "3"
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace.dependencies]
+gpui = { path = "third_party/gpui-ce/crates/gpui", package = "gpui-ce" }
+gpui_platform = { path = "third_party/gpui-ce/crates/gpui_platform", package = "gpui_ce_platform", features = ["font-kit", "wayland", "x11"] }
+gpui_ce_elements = { path = "third_party/gpui-ce/crates/gpui_elements" }
+serde = { version = "1", features = ["derive"] }
+postcard = { version = "1", features = ["use-std"] }
+libloading = "0.8"
+anyhow = "1"
+foxy-ipc = { path = "crates/ipc" }
+foxy-core = { path = "../core/crates/core" }
+foxy-engine = { path = "crates/engine" }
+
+[profile.release]
+debug = false
