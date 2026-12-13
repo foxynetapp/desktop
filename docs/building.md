@@ -187,4 +187,3 @@ entry.
   `conn/bind_std.go` `openStd`: once the IPv4 socket is open, an IPv6 socket that fails with any error is skipped
   (upstream skips only EAFNOSUPPORT). Windows returns WSAEINVAL when sing-box binds to an interface with IPv6 off,
   and WireGuard then never sent a handshake.
-- `third_party/flag-overrides`: flags drawn over flag-icons' set by `tools/pack_flags.py`.
