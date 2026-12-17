@@ -79,6 +79,21 @@ pub fn add_route(row: MIB_IPFORWARD_ROW2) -> Result<Route> {
     Ok(Route(row))
 }
 
+impl Route {
+    /// The destination address (for a bypass route: the server).
+    pub fn dest(&self) -> IpAddr {
+        let p = &self.0.DestinationPrefix.Prefix;
+        // SAFETY: si_family says which member `sockaddr` filled.
+        unsafe {
+            if p.si_family == AF_INET {
+                IpAddr::from(u32::from_be(p.Ipv4.sin_addr.S_un.S_addr).to_be_bytes())
+            } else {
+                IpAddr::from(p.Ipv6.sin6_addr.u.Byte)
+            }
+        }
+    }
+}
+
 impl Drop for Route {
     fn drop(&mut self) {
         // SAFETY: the row we added.

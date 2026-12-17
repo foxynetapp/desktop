@@ -11,8 +11,10 @@ use foxy_engine::{Engine, Instance, Kind};
 use crate::{net, routes};
 
 pub struct Running {
-    // Field order is drop order: the TUN first (its routes go with it), then Xray, then the L3 tunnel,
-    // then the bypass routes.
+    // Field order is drop order: the DNS guard first (a redial resolves the server again), the TUN (its routes go
+    // with it), then Xray, then the L3 tunnel, then the bypass routes.
+    #[cfg(windows)]
+    _dns_guard: Option<crate::killswitch::DnsGuard>,
     _singbox: Option<Instance>,
     _xray: Option<Instance>,
     _awg: Option<crate::awg::Tunnel>,
@@ -156,8 +158,26 @@ pub fn start(engine: &Engine, g: &Generated, probe_url: &str) -> Result<Running,
         ""
     };
     let tunnel_if = net.tun.clone().unwrap_or_else(|| l3_name.to_string());
+    // An L3 tunnel without a TUN: only its adapter has our DNS, and Windows asks every adapter's resolver.
+    // Last, so a superseded attempt's guard is gone as soon as its result is dropped.
+    #[cfg(windows)]
+    let dns_guard = if g.l3.is_some() && net.tun.is_none() {
+        let servers: Vec<_> = bypass.iter().map(routes::Route::dest).collect();
+        match crate::killswitch::dns_allowed(&net.dns, &servers) {
+            a if a.is_empty() => {
+                eprintln!("dns guard off: no tunnel DNS");
+                None
+            }
+            a => {
+                eprintln!("dns guard on: port 53 only via {l3_name} and to {a:?}");
+                Some(crate::killswitch::dns_guard(l3_name, &a).map_err(start_err)?)
+            }
+        }
+    } else {
+        None
+    };
     let base = net::bytes(&tunnel_if).unwrap_or_default();
-    Ok(Running { _singbox: singbox, _xray: xray, _awg: awg, _ras: ras, _bypass: bypass, _ip_only: ip_only, tunnel_if, prober, engine: engine_label(g), ports: foxy_ipc::LocalPorts { system_proxy: net.system_proxy.as_ref().map(|p| p.port), lan: net.lan_ports.clone() }, base })
+    Ok(Running { #[cfg(windows)] _dns_guard: dns_guard, _singbox: singbox, _xray: xray, _awg: awg, _ras: ras, _bypass: bypass, _ip_only: ip_only, tunnel_if, prober, engine: engine_label(g), ports: foxy_ipc::LocalPorts { system_proxy: net.system_proxy.as_ref().map(|p| p.port), lan: net.lan_ports.clone() }, base })
 }
 
 /// OpenVPN and RAS under `L3Routing::IpOnly` (no TUN, routes in the plan): the routes and DNS on their adapter.
