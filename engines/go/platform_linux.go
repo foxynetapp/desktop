@@ -38,4 +38,3 @@ func labelled(label string) (path string, done func(), err error) {
 		}
 	}, nil
 }
-

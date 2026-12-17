@@ -65,8 +65,16 @@ func keep(i instance) C.longlong {
 	return C.longlong(h)
 }
 
-// Both engines log to stdout/stderr, which the service and foxy-probe send to the logs folder. A probe (latency test) comes from
-// core with its log off; it logs warnings and errors, so a failed test shows why.
+// Both engines log to stderr, which the service and foxy-probe send to the logs folder; stdout is foxy-probe's frame
+// channel, so nothing may write there. Xray's console log goes to stdout by default: it goes to stderr instead (this
+// init runs after Xray's own). A probe (latency test) comes from core with its log off; it logs warnings and errors,
+// so a failed test shows why.
+func init() {
+	applog.RegisterHandlerCreator(applog.LogType_Console, func(applog.LogType, applog.HandlerCreatorOptions) (xlog.Handler, error) {
+		return xlog.NewLogger(xlog.CreateStderrLogWriter()), nil
+	})
+}
+
 // syncAssetEnv copies XRAY_LOCATION_ASSET from the C environment into Go's. On Linux a c-shared Go runtime keeps
 // the environment the process started with, so the service's setenv at startup never reaches Xray's lookup.
 func syncAssetEnv() {
