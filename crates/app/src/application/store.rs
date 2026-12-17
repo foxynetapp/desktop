@@ -39,6 +39,8 @@ pub struct Store {
     /// Notes for the main screen while a session runs: message ids (`notice-server-dns-fallback`, and the
     /// shell's own `ui-asset-pending`).
     pub notices: Vec<String>,
+    /// The traffic mode the running attempt uses (live info); `None` when no session runs.
+    pub traffic_mode: Option<foxy_core::module::TrafficMode>,
     /// What carries the session (live info).
     pub engine: Option<String>,
     /// The connected session's local proxy ports (system proxy, LAN).
@@ -106,6 +108,7 @@ impl Store {
                 self.engine = engine.clone();
                 self.ports = ports.clone();
                 self.notices = event.notices.clone();
+                self.traffic_mode = event.traffic_mode;
                 let (up, down) = (event.up_bytes, event.down_bytes);
                 self.session_ms = event.connected_ms;
                 self.session_bytes = (up, down);

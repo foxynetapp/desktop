@@ -985,7 +985,17 @@ impl Panel {
             ("ui-info-interface", s.tunnel_if.clone().filter(|_| on).unwrap_or_else(dash)),
             ("ui-info-mtu", dash()),
             ("ui-info-dns", s.net.dns.clone().filter(|_| on).unwrap_or_else(dash)),
-            ("ui-info-traffic-mode", self.s.t("ui-traffic-tun")),
+            (
+                "ui-info-traffic-mode",
+                s.traffic_mode.filter(|_| on).map_or_else(dash, |m| {
+                    use foxy_core::module::TrafficMode;
+                    self.s.t(match m {
+                        TrafficMode::Tun => "ui-traffic-tun",
+                        TrafficMode::SystemProxy => "traffic-proxy",
+                        TrafficMode::LocalProxy => "traffic-local-proxy",
+                    })
+                }),
+            ),
             ("ui-info-routing", dash()),
             ("ui-info-latency", ping.filter(|_| on).map_or_else(dash, |p| self.s.num(&format!("{p} {}", self.s.t("ui-unit-ms"))))),
             (

@@ -389,7 +389,11 @@ impl Driver {
                 Effect::Start { generated, server } => {
                     self.attempting = true;
                     self.epoch += 1;
-                    eprintln!("[{} ms] start server {} (epoch {})", self.now().0, server.0, self.epoch);
+                    eprintln!("[{} ms] start server {} (epoch {}), {:?} mode", self.now().0, server.0, self.epoch, generated.network.mode);
+                    // what live info tells the user this attempt doesn't apply (an ignored traffic mode, skipped rules)
+                    for n in &generated.network.notices {
+                        eprintln!("notice: {n}");
+                    }
                     self.running = None; // the previous attempt goes first
                     let tun_alias = generated.network.tun.clone().or_else(|| crate::l3_adapter(&self.protocol).map(str::to_string)).unwrap_or_default();
                     // the kill switch was turned off since: a block still up (an earlier session's, a held one) goes

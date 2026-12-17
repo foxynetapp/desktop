@@ -62,7 +62,8 @@ pub fn connect(name: &str) -> std::io::Result<Stream> {
 }
 /// 4: `HasAsset` / `PutAsset` (downloaded provider geo files go to the service as bytes). 5: `Log` (the UI's and
 /// foxy-probe's lines go to the service's logs folder) and `PlanSettings.keep_logs`. 6: `Status.ports`. 8: `ClearLogs`.
-pub const PROTOCOL_VERSION: u8 = 8;
+/// 9: `SessionEvent.traffic_mode`, `PlanServer.notices`.
+pub const PROTOCOL_VERSION: u8 = 9;
 /// Upper bound on one frame. A plan is a few KB; an asset chunk is [`ASSET_CHUNK`].
 pub const MAX_FRAME: usize = 256 << 10;
 /// Bytes per `PutAsset` frame.

@@ -757,7 +757,7 @@ impl Tunnel for Fixture {
         // 6.2 Mb/s up, 24.8 Mb/s down, 01:12:09 connected.
         let (up, down) = if on { (ms * 6_200_000 / 8000, ms * 24_800_000 / 8000) } else { (0, 0) };
         Ok(ServiceEvent::Status {
-            event: SessionEvent { state, up_bytes: up + 184_000_000, down_bytes: down + 1_200_000_000, connected_ms: on.then_some(4_329_000 + ms), notices: std::env::var("FOXY_NOTICE").ok().into_iter().collect() },
+            event: SessionEvent { state, up_bytes: up + 184_000_000, down_bytes: down + 1_200_000_000, connected_ms: on.then_some(4_329_000 + ms), notices: std::env::var("FOXY_NOTICE").ok().into_iter().collect(), traffic_mode: on.then_some(foxy_core::module::TrafficMode::Tun) },
             tunnel_if: on.then(|| "tun0".into()),
             engine: on.then(|| std::env::var("FOXY_ENGINE").unwrap_or_else(|_| "Xray 26.11.9".into())),
             // FOXY_LAN: Allow LAN connections on the mixed port
