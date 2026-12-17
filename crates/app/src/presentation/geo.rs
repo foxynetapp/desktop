@@ -109,11 +109,17 @@ impl Panel {
                     break;
                 }
                 match r {
+                    // not "Done" for an error page: core would reject it after Add
+                    Ok(resp) if !(200..300).contains(&resp.status) => {
+                        eprintln!("geo prefetch {u}: HTTP {}", resp.status);
+                        state.lock().unwrap().insert(u, GeoDl::Failed(format!("HTTP {}", resp.status)));
+                    }
                     Ok(resp) => {
                         pre.lock().unwrap().insert(u.clone(), resp);
                         state.lock().unwrap().insert(u, GeoDl::Fetched);
                     }
                     Err(e) => {
+                        eprintln!("geo prefetch {u}: {e:#}");
                         state.lock().unwrap().insert(u, GeoDl::Failed(format!("{e:#}")));
                     }
                 }
@@ -283,8 +289,8 @@ impl Panel {
                     .child(div().h(px(4.)).rounded(px(2.)).bg(bd).child(div().h_full().rounded(px(2.)).bg(bar).w(gpui::relative(fraction))))
             })
             .collect();
-        // after Add: the rule sets made from the files once they are in
-        let processing = added.then(|| {
+        // the rule sets made from the files once they are in after Add: listed from the start, "Waiting" till then
+        let processing = {
             let (fraction, label) = match self.geo_processing {
                 Some((d, t)) if t > 0 => (d as f32 / t as f32, self.s.num(&format!("{d}/{t}"))),
                 _ => (0., self.s.t("ui-geo-waiting")),
@@ -299,7 +305,7 @@ impl Panel {
                 .gap(px(4.))
                 .child(div().flex().items_center().child(div().flex_1().min_w_0().truncate().text_size(px(12.)).child(name)).child(div().text_size(px(11.)).text_color(t.muted).child(label)))
                 .child(div().h(px(4.)).rounded(px(2.)).bg(bd).child(div().h_full().rounded(px(2.)).bg(t.ok).w(gpui::relative(fraction))))
-        });
+        };
         let foot = match failure {
             Some((file, why)) => Some(
                 div()
@@ -324,7 +330,7 @@ impl Panel {
                 .border_color(bd)
                 .child(div().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(t.muted).child(self.s.t("ui-geo-title")))
                 .children(rows)
-                .children(processing)
+                .child(processing)
                 .children(foot),
         )
     }
