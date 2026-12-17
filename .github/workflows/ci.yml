@@ -3,7 +3,6 @@ name: CI
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
     inputs:
@@ -46,6 +45,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build and test
         working-directory: desktop
         run: cargo test --workspace --exclude foxy-e2e --locked
@@ -53,6 +53,40 @@ jobs:
         if: runner.os == 'Linux'
         working-directory: desktop
         run: sudo -E env "PATH=$PATH" cargo test -p foxy-service --locked -- --ignored nft_applies
+
+  # Keeps a release-profile dependency cache on main for release.yml: tag runs can only restore main's caches.
+  # Builds only when the cache key (Cargo.lock, Cargo.toml, rustc) changed.
+  release-cache:
+    name: release cache (${{ matrix.os }})
+    if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: desktop
+      - uses: actions/checkout@v4
+        with:
+          repository: foxynetapp/core
+          ref: ${{ env.CORE_REF }}
+          path: core
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        id: cache
+        with:
+          workspaces: desktop
+          shared-key: release
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - if: runner.os == 'Linux' && steps.cache.outputs.cache-hit != 'true'
+        uses: ./desktop/.github/actions/linux-deps
+      - name: Release build
+        if: steps.cache.outputs.cache-hit != 'true'
+        working-directory: desktop
+        # the same profile and packages as release.yml
+        run: cargo build --release --locked -p foxy -p foxyctl -p foxy-service -p foxy-probe -p foxy-updater
 
   engines:
     name: engine library (${{ matrix.os }})
