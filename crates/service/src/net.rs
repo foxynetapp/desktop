@@ -237,10 +237,30 @@ mod tests {
 }
 
 /// sing-tun's system stack adds a Windows Firewall rule for the program running it ("sing-tun (<path>)", inbound TCP
-/// allow) and never removes it: removed when Foxy is uninstalled and when a portable run ends.
+/// allow) and never removes it: removed when Foxy is uninstalled and when a portable run ends, with
+/// [`add_receive_rule`]'s.
 pub fn remove_firewall_rule() {
-    use std::os::windows::process::CommandExt;
     let Ok(exe) = std::env::current_exe() else { return };
+    netsh(&["delete", "rule", &format!("name=sing-tun ({})", exe.display())]);
+    netsh(&["delete", "rule", &format!("name={RECEIVE_RULE}")]);
+}
+
+const RECEIVE_RULE: &str = "Foxy (receive)";
+
+/// Lets devices on the local subnet reach "Receive from another device" (foxy.exe, next to this exe) on any network
+/// profile, so it doesn't depend on Windows' prompt or the network being Private. Run at every service start. First
+/// removes foxy.exe's other inbound rules: cancelling that prompt leaves block rules, and a block beats any allow.
+pub fn add_receive_rule() {
+    let Ok(exe) = std::env::current_exe() else { return };
+    let program = format!("program={}", exe.with_file_name("foxy.exe").display());
+    netsh(&["delete", "rule", "name=all", "dir=in", &program]);
+    let name = format!("name={RECEIVE_RULE}");
+    netsh(&["add", "rule", &name, "dir=in", "action=allow", &program, "remoteip=LocalSubnet", "profile=any", "enable=yes"]);
+}
+
+/// `netsh advfirewall firewall <args>`, hidden, output dropped.
+fn netsh(args: &[&str]) {
+    use std::os::windows::process::CommandExt;
     let mut buf = [0u16; 260];
     // SAFETY: buf is writable for its length.
     let n = unsafe { windows::Win32::System::SystemInformation::GetSystemDirectoryW(Some(&mut buf)) } as usize;
@@ -250,8 +270,8 @@ pub fn remove_firewall_rule() {
     // System32's netsh by full path: a portable run's own folder is user-writable. 0x0800_0000 = CREATE_NO_WINDOW.
     let netsh = std::path::PathBuf::from(String::from_utf16_lossy(&buf[..n])).join("netsh.exe");
     let _ = std::process::Command::new(netsh)
-        .args(["advfirewall", "firewall", "delete", "rule"])
-        .arg(format!("name=sing-tun ({})", exe.display()))
+        .args(["advfirewall", "firewall"])
+        .args(args)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .creation_flags(0x0800_0000)

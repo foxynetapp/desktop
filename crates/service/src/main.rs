@@ -222,6 +222,9 @@ fn run(env: foxy_service::plan::Env, pipe: foxy_service::pipe::Config) -> anyhow
     }
     // Limitation: system VPN cleanup by tag only; bypass routes and DNS a crash left aren't journaled.
     foxy_service::sysvpn::cleanup();
+    // "Receive from another device" in the app: LAN devices may reach it on any network profile
+    #[cfg(windows)]
+    foxy_service::net::add_receive_rule();
     let session = SESSION.get_or_init(|| Session::new(env));
     if let Err(e) = foxy_service::net::on_interface_change(|| {
         if let Some(s) = SESSION.get() {
