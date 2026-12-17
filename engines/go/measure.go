@@ -18,8 +18,8 @@ import (
 	box "github.com/sagernet/sing-box"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
-	"github.com/xtls/xray-core/common/session"
 	xnet "github.com/xtls/xray-core/common/net"
+	"github.com/xtls/xray-core/common/session"
 	xcore "github.com/xtls/xray-core/core"
 )
 
@@ -83,10 +83,13 @@ func engine_measure_batch(kind C.int, cfg *C.char, n C.int, tags *C.char, url *C
 			go func() {
 				defer func() { <-sem; wg.Done() }()
 				b.events <- event(map[string]any{"tag": tag, "begin": true})
-				dial, err := dialer(tag)
+				dial, why, err := dialer(tag)
 				var d time.Duration
 				if err == nil {
 					d, err = realDelay(ctx, dial, target, warm, follow)
+					if w := why(); err != nil && w != nil {
+						err = w
+					}
 				}
 				if err != nil {
 					b.events <- event(map[string]any{"tag": tag, "error": err.Error()})
@@ -102,8 +105,9 @@ func engine_measure_batch(kind C.int, cfg *C.char, n C.int, tags *C.char, url *C
 
 type dialFunc = func(ctx context.Context, addr string) (net.Conn, error)
 
-// startBatch starts the group's instance; dialer(tag) dials through one of its outbounds or endpoints.
-func startBatch(kind int, data []byte, label string) (dialer func(tag string) (dialFunc, error), closer func(), err error) {
+// startBatch starts the group's instance; dialer(tag) dials through one of its outbounds or endpoints, and its why()
+// is the outbound's own error for a failed probe where the engine hides it (else nil).
+func startBatch(kind int, data []byte, label string) (dialer func(tag string) (dialFunc, func() error, error), closer func(), err error) {
 	switch kind {
 	case kindXray:
 		inst, err := startXray(data, true)
@@ -116,15 +120,17 @@ func startBatch(kind int, data []byte, label string) (dialer func(tag string) (d
 		if err != nil {
 			return nil, nil, err
 		}
-		return func(tag string) (dialFunc, error) {
+		return func(tag string) (dialFunc, func() error, error) {
+				why := &xrayErr{}
 				return func(ctx context.Context, addr string) (net.Conn, error) {
 					dest, err := xnet.ParseDestination("tcp:" + addr)
 					if err != nil {
 						return nil, err
 					}
 					// the dispatcher routes it to that outbound, ahead of any routing
-					return xcore.Dial(session.SetForcedOutboundTagToContext(ctx, tag), inst, dest)
-				}, nil
+					ctx = session.TrackedConnectionError(session.SetForcedOutboundTagToContext(ctx, tag), why)
+					return xcore.Dial(ctx, inst, dest)
+				}, why.get, nil
 			}, func() {
 				mu.Lock()
 				delete(xrayProbes, inst)
@@ -142,9 +148,34 @@ func startBatch(kind int, data []byte, label string) (dialer func(tag string) (d
 			logged()
 			return nil, nil, err
 		}
-		return func(tag string) (dialFunc, error) { return singBoxDialer(b, tag) }, func() { b.Close(); logged() }, nil
+		return func(tag string) (dialFunc, func() error, error) {
+			d, err := singBoxDialer(b, tag)
+			return d, func() error { return nil }, err
+		}, func() { b.Close(); logged() }, nil
 	}
 	return nil, nil, fmt.Errorf("unknown engine kind %d", kind)
+}
+
+// xrayErr keeps the first outbound error Xray reports for a probe: its pipe connection only reads "closed pipe".
+// shortcut: XHTTP dials lazily and logs its own failure at Info only, so an XHTTP probe still reads "closed pipe";
+// upgrade if Xray ever submits transport errors to the originator.
+type xrayErr struct {
+	mu  sync.Mutex
+	err error
+}
+
+func (e *xrayErr) SubmitError(err error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.err == nil {
+		e.err = err
+	}
+}
+
+func (e *xrayErr) get() error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.err
 }
 
 // singBoxDialer dials through the outbound or endpoint (WireGuard, OpenVPN…) tagged tag.

@@ -257,6 +257,7 @@ impl Runner<'_> {
         // a server the engine never answered for (it shouldn't happen) reads as a timeout, not as still testing
         for k in left {
             if let Some(t) = by_key.get(&k) {
+                eprintln!("latency: server {}: no result from the engine", t.id.0);
                 (self.record)(t.id.0.to_string(), Latency::Failed { engine: false });
             }
         }
@@ -304,13 +305,19 @@ pub fn spawn_batch(mut cmd: std::process::Command, req: &ProbeBatch, cancel: &dy
     stdin.flush()?;
     let mut stdout = child.stdout.take().context("probe stdout")?;
     let (tx, rx) = mpsc::channel::<String>();
-    std::thread::spawn(move || {
-        while let Ok(e) = read_frame::<String>(&mut stdout) {
-            if tx.send(e).is_err() {
-                break;
+    let reader = std::thread::spawn(move || {
+        loop {
+            match read_frame::<String>(&mut stdout) {
+                Ok(e) => {
+                    if tx.send(e).is_err() {
+                        return None;
+                    }
+                }
+                Err(e) => return Some(e),
             }
         }
     });
+    let mut done = false;
     loop {
         if cancel() {
             let _ = child.kill();
@@ -319,7 +326,7 @@ pub fn spawn_batch(mut cmd: std::process::Command, req: &ProbeBatch, cancel: &dy
         match rx.recv_timeout(Duration::from_millis(100)) {
             Ok(e) => {
                 let v: Value = serde_json::from_str(&e).unwrap_or_default();
-                let done = v.get("done").is_some();
+                done = v.get("done").is_some();
                 on(v);
                 if done {
                     break;
@@ -330,7 +337,12 @@ pub fn spawn_batch(mut cmd: std::process::Command, req: &ProbeBatch, cancel: &dy
         }
     }
     drop(stdin);
-    let _ = child.wait();
+    let status = child.wait();
+    // a stream that broke off (garbled, or the process died) would otherwise read as timeouts with no reason
+    if !done && !cancel() {
+        let why = reader.join().ok().flatten().map_or_else(|| "no reason".to_string(), |e| format!("{e:#}"));
+        eprintln!("latency: foxy-probe: stream ended before done: {why}; exit {status:?}");
+    }
     Ok(())
 }
 

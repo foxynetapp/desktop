@@ -30,7 +30,8 @@ platform layer.
   it runs as root.
 - **foxyctl → app** (`foxy_ipc::ctl`): a per-user pipe, or a 0600 socket in `$XDG_RUNTIME_DIR`, named from a hash of
   the app's path. foxyctl talks only to a server whose executable is the `foxy` next to it.
-- **App → probe**: frames on stdin and stdout.
+- **App → probe**: frames on stdin and stdout. Stdout carries only frames: the engines log to stderr (Xray's console
+  log included), which the app adds to its log.
 
 ## A connect
 
