@@ -65,6 +65,8 @@ pub struct Fixture {
     added: std::sync::Mutex<Vec<(u64, String, String, String)>>,
     /// The selection as core keeps it (`last_target`), under view ids: a saved copy.
     last: std::sync::Mutex<Option<String>>,
+    /// Servers reported Connected, newest first (core's recent list), under view ids.
+    recent: std::sync::Mutex<Vec<String>>,
 }
 
 /// Editor-created servers' view ids start here, past the sample rows; the rest is the in-memory core's id.
@@ -200,6 +202,7 @@ pub fn ports() -> Ports {
         session: std::sync::Mutex::new(None),
         added: std::sync::Mutex::new(Vec::new()),
         last: std::sync::Mutex::new(None),
+        recent: std::sync::Mutex::new(Vec::new()),
         rule_sets: std::sync::Mutex::new({
             let now = now_secs();
             HashMap::from([
@@ -675,6 +678,18 @@ impl Catalog for Fixture {
     }
     fn last_target(&self) -> Option<String> {
         self.last.lock().unwrap().clone()
+    }
+    fn report_session(&self, event: &foxy_ipc::SessionEvent) {
+        if let SessionState::Connected { server } = event.state {
+            let mut r = self.recent.lock().unwrap();
+            let id = server.0.to_string();
+            r.retain(|x| *x != id);
+            r.insert(0, id);
+            r.truncate(foxy_core::api::RECENT_MAX);
+        }
+    }
+    fn recent(&self) -> Vec<String> {
+        self.recent.lock().unwrap().clone()
     }
     fn inherited(&self, _: &str, overrides: &Value) -> Result<Value> {
         let o = serde_json::from_value(overrides.clone()).unwrap_or_default();

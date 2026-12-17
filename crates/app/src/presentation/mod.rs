@@ -15,5 +15,6 @@ pub mod share;
 pub mod sheets;
 pub mod speed;
 pub mod theme;
+pub mod tray;
 pub mod usub;
 pub mod widgets;

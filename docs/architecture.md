@@ -62,7 +62,7 @@ picked with `#[cfg_attr(not(windows), path = "linux/…")]`:
 
 The app's OS parts (crates/app/src/infrastructure) are `os.rs` (theme, LAN address, start on login),
 `system_proxy.rs` (registry + WinINet; GNOME gsettings and KDE kwriteconfig), `instance.rs` (single instance), `tray.rs`
-(tray-icon; GTK on Linux), `scan.rs` (screen capture; Media Foundation or V4L2 cameras) and `service_client.rs`.
+(tray-icon: core's tray menu with flag icons, a status dot on the icon; GTK on Linux), `scan.rs` (screen capture; Media Foundation or V4L2 cameras) and `service_client.rs`.
 
 ## Install and portable
 
@@ -104,4 +104,5 @@ lets through traffic on an IPsec policy route, ESP, and NAT-T (UDP 4500).
 - Linux tunnel DNS needs systemd-resolved running (Arch doesn't enable it by default); without it, DNS is left to
   the system. A TUN in front still answers port 53 itself.
 - Linux tray icons need a desktop that shows StatusNotifier items (GNOME needs the AppIndicator extension).
-  Without one, starting `foxy` again shows the window.
+  Without one, starting `foxy` again shows the window. StatusNotifier sends no clicks and shows no tooltip, so
+  Show/Hide is in the tray menu.

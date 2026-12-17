@@ -227,6 +227,12 @@ fn svg_flag(code: &str) -> Option<std::sync::Arc<gpui::Image>> {
     .cloned()
 }
 
+/// A country's flag as SVG (the tray rasterises it for its menu icons).
+#[cfg(windows)]
+pub fn flag_svg(code: &str) -> Option<Vec<u8>> {
+    svg_flag(code).map(|i| i.bytes().to_vec())
+}
+
 /// The packed set as (lowercase code, SVG bytes): entries `<code>\n<length>\n<svg>`.
 fn unpack_flags() -> Vec<(String, Vec<u8>)> {
     let mut raw = Vec::new();
