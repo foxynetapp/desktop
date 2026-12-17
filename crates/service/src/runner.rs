@@ -200,7 +200,8 @@ fn start_tun(engine: &Engine, kind: Kind, config: &str, what: &str) -> Result<In
         match engine.start(kind, config.as_bytes()) {
             Ok(i) => return Ok(i),
             Err(e) if tries < TUN_TRIES => {
-                eprintln!("{what} start failed (try {tries}): {e:#}");
+                // not "{what} ...": a line starting with an engine name is filed as that engine's
+                eprintln!("TUN start failed (try {tries}, {what}): {e:#}");
                 std::thread::sleep(Duration::from_millis(700));
             }
             Err(e) => return Err((FailKind::EngineStart, e.context(what.to_string()))),

@@ -81,14 +81,6 @@ func startXray(data []byte, probe bool) (*xcore.Instance, error) {
 	syncAssetEnv()
 	var cfg map[string]any
 	if err := json.Unmarshal(data, &cfg); err == nil {
-		ins, _ := cfg["inbounds"].([]any)
-		for _, in := range ins {
-			if m, _ := in.(map[string]any); m["protocol"] == "tun" {
-				if err := wintunLibrary(); err != nil {
-					return nil, fmt.Errorf("wintun.dll: %w", err)
-				}
-			}
-		}
 		l, _ := cfg["log"].(map[string]any)
 		if l == nil {
 			l = map[string]any{}

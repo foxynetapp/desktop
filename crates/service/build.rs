@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 /// System DLLs we import whose own imports aren't all KnownDLLs (found by planting; see the link args below).
 const DELAY_LOAD: [&str; 1] = ["rasapi32.dll"];
 
-const DLLS: [&str; 3] = ["foxy-engine.dll", "libcronet.dll", "wintun.dll"];
+const DLLS: [&str; 2] = ["foxy-engine.dll", "libcronet.dll"];
 
 fn main() {
     println!("cargo:rerun-if-env-changed=FOXY_ENGINES_DIR");

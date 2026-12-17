@@ -14,7 +14,7 @@ if (-not $Geo) { $Geo = Join-Path $From 'geo' }
 if (-not (Test-Path $Iscc)) { $Iscc = "$env:ProgramFiles\Inno Setup 7\ISCC.exe" }
 $version = (Select-String -Path "$repo\Cargo.toml" -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
 $exes = 'foxy.exe', 'foxyctl.exe', 'foxy-service.exe', 'foxy-probe.exe', 'foxy-updater.exe'
-$dlls = 'foxy-engine.dll', 'libcronet.dll', 'wintun.dll'
+$dlls = 'foxy-engine.dll', 'libcronet.dll'
 
 $service = [IO.File]::ReadAllText((Join-Path $From 'foxy-service.exe'), [Text.Encoding]::ASCII)
 foreach ($d in $dlls) {

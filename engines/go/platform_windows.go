@@ -3,7 +3,6 @@ package main
 import (
 	"path/filepath"
 	"reflect"
-	"sync"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -32,14 +31,3 @@ func besideSelf(name string) (string, error) {
 	}
 	return filepath.Join(filepath.Dir(windows.UTF16ToString(buf[:n])), name), nil
 }
-
-// wintunLibrary loads wintun.dll (Xray's TUN) from this DLL's folder. The wintun package's own bare-name load then
-// finds it already loaded, instead of searching the exe's folder (others may write it in the portable build).
-var wintunLibrary = sync.OnceValue(func() error {
-	p, err := besideSelf("wintun.dll")
-	if err != nil {
-		return err
-	}
-	_, err = windows.LoadLibraryEx(p, 0, windows.LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|windows.LOAD_LIBRARY_SEARCH_SYSTEM32)
-	return err
-})

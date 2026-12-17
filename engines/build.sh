@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Builds the engine library into engines/out: foxy-engine.dll (Windows) or libfoxy-engine.so (Linux), with Xray-core,
-# sing-box and amneziawg-go in one Go runtime, plus cronet's library for NaiveProxy (loaded at run time) and, on Windows,
-# wintun.dll for Xray's TUN.
+# sing-box and amneziawg-go in one Go runtime, plus cronet's library for NaiveProxy (loaded at run time).
 # Needs Go (GOTOOLCHAIN pins the version) and a C compiler for cgo: gcc on Linux, MinGW-w64 gcc on Windows (run from
 # Git Bash or MSYS2 with gcc on PATH, or set CC).
 set -euo pipefail
@@ -23,10 +22,4 @@ rm -f "$out/${lib%.*}.h"
 dir=$(cd "$here/go" && "$go" list -m -f '{{.Dir}}' "$cronet")
 # the module cache is read-only: a read-only copy would follow into the packages
 cp -f "$dir/$cronet_file" "$out/" && chmod u+w "$out/$cronet_file"
-# Xray's TUN loads wintun.dll from a file; sing-box and AWG use sing-tun's embedded copy. Same file (signed Wintun 0.14.1,
-# checked by go.sum), so both copies in the process are one version.
-if [ "$lib" = foxy-engine.dll ]; then
-  stun=$(cd "$here/go" && "$go" list -m -f '{{.Dir}}' github.com/sagernet/sing-tun)
-  cp -f "$stun/internal/wintun/amd64/wintun.dll" "$out/" && chmod u+w "$out/wintun.dll"
-fi
 ls -l "$out"
