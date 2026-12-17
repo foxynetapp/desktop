@@ -139,6 +139,16 @@ pub fn prune(keep: foxy_core::settings::KeepLogs) {
     }
 }
 
+/// Clear in the log viewer: every file in the folder emptied, then a line saying so (an export shows the gap was
+/// on purpose). Console mode has no files: only the line, on stderr.
+pub fn clear() -> std::io::Result<()> {
+    if let Some(d) = SINK.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        as_user(|| d.clear()).unwrap_or_else(|| Err(std::io::Error::other("impersonating the app's account failed")))?;
+    }
+    write(Component::Service, "log cleared by the user");
+    Ok(())
+}
+
 /// A `Log` frame from the UI: at most `MAX_LOG_LINES` lines of at most `MAX_LOG_LINE` bytes are kept.
 pub fn from_client(source: foxy_ipc::LogSource, lines: &[String]) {
     for l in lines.iter().take(foxy_ipc::MAX_LOG_LINES) {
@@ -204,6 +214,14 @@ mod tests {
         std::fs::OpenOptions::new().append(true).open(&p).unwrap().write_all(b" done\n").unwrap();
         assert_eq!(read_file(&p, next).unwrap().0[0].text, "partial done");
         assert_eq!(read_file(&p, u64::MAX).unwrap().0.len(), 3); // small file: from the start
+        // after Clear the viewer's old cursor is past the end: only the new lines, from the start
+        let old = read_file(&p, 0).unwrap().1;
+        std::fs::write(&p, "2026-11-29T08:15:03.000Z [service] log cleared by the user\n").unwrap();
+        for after in [old, u64::MAX, 0] {
+            let (lines, _) = read_file(&p, after).unwrap();
+            assert_eq!(lines.len(), 1, "{after}");
+            assert!(lines[0].text.ends_with("log cleared by the user"));
+        }
         let _ = std::fs::remove_file(&p);
     }
 }

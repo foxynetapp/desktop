@@ -272,6 +272,15 @@ impl crate::application::ports::Logs for ServiceClient {
         }
     }
 
+    fn clear(&self) -> Result<()> {
+        super::ui_log::clear_fallback().context("clear the app's own logs")?;
+        match self.call(ServiceRequest::ClearLogs)? {
+            ServiceEvent::Logged => Ok(()),
+            ServiceEvent::Rejected(e) => bail!("{e}"),
+            other => bail!("unexpected answer to ClearLogs: {other:?}"),
+        }
+    }
+
     fn export(&self, path: &std::path::Path, hide_hosts: &[String]) -> Result<()> {
         use std::io::Write;
         let hosts: Vec<&str> = hide_hosts.iter().map(String::as_str).collect();

@@ -61,8 +61,8 @@ pub fn connect(name: &str) -> std::io::Result<Stream> {
     std::os::unix::net::UnixStream::connect(name)
 }
 /// 4: `HasAsset` / `PutAsset` (downloaded provider geo files go to the service as bytes). 5: `Log` (the UI's and
-/// foxy-probe's lines go to the service's logs folder) and `PlanSettings.keep_logs`. 6: `Status.ports`.
-pub const PROTOCOL_VERSION: u8 = 7;
+/// foxy-probe's lines go to the service's logs folder) and `PlanSettings.keep_logs`. 6: `Status.ports`. 8: `ClearLogs`.
+pub const PROTOCOL_VERSION: u8 = 8;
 /// Upper bound on one frame. A plan is a few KB; an asset chunk is [`ASSET_CHUNK`].
 pub const MAX_FRAME: usize = 256 << 10;
 /// Bytes per `PutAsset` frame.
@@ -95,6 +95,9 @@ pub enum ServiceRequest {
     /// Lines for the logs folder from the unprivileged side: at most [`MAX_LOG_LINES`], each at most
     /// [`MAX_LOG_LINE`] bytes. The service redacts them and writes them as `source`. Answer: `Logged`.
     Log { source: LogSource, lines: Vec<String> },
+    /// Clear in the log viewer: empties every file in the logs folder, then writes that it did. Answer: `Logged`
+    /// or `Rejected`.
+    ClearLogs,
 }
 
 /// Who on the unprivileged side wrote a `Log` line (the UI can't write as an engine or the service).
@@ -153,7 +156,7 @@ pub enum ServiceEvent {
     Logs { lines: Vec<LogLine>, next: u64 },
     /// The answer to HasAsset and PutAsset.
     Asset { have: bool },
-    /// The answer to Log: written (or dropped, when the service has no logs folder).
+    /// The answer to Log and ClearLogs: written (or dropped, when the service has no logs folder).
     Logged,
 }
 

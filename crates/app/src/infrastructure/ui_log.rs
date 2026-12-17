@@ -175,9 +175,11 @@ fn flush(client: &ServiceClient) {
     }
 }
 
+/// The fallback folder's `ui.log` / `probe.log`, opened on first use.
+static FILES: Mutex<Option<(LogFile, LogFile)>> = Mutex::new(None);
+
 /// The fallback folder's `ui.log` / `probe.log`.
 fn fallback(source: LogSource, lines: &[String]) {
-    static FILES: Mutex<Option<(LogFile, LogFile)>> = Mutex::new(None);
     let dir = fallback_dir();
     if std::fs::create_dir_all(&dir).is_err() {
         return;
@@ -188,6 +190,18 @@ fn fallback(source: LogSource, lines: &[String]) {
     for l in lines {
         f.append(&format!("{} {}", foxy_core::logs::stamp(foxy_ipc::logfile::now_ms()), foxy_ipc::logfile::clean(l)));
     }
+}
+
+/// Clear in the log viewer: the fallback folder's files go too (an export without the service shows them).
+pub fn clear_fallback() -> std::io::Result<()> {
+    let dir = fallback_dir();
+    if !dir.is_dir() {
+        return Ok(());
+    }
+    let mut files = FILES.lock().unwrap_or_else(|e| e.into_inner());
+    let (ui, probe) = files.get_or_insert_with(|| (LogFile::new(&dir, "ui"), LogFile::new(&dir, "probe")));
+    let r = ui.clear();
+    probe.clear().and(r)
 }
 
 #[cfg(test)]

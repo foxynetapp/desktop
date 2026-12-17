@@ -55,6 +55,8 @@ pub struct Fixture {
     members: std::sync::Mutex<Vec<(u64, String)>>,
     /// Rule-set checks by URL ("2 h ago · 1,284 rules" and "Yesterday · 18 rules").
     rule_sets: std::sync::Mutex<HashMap<String, foxy_core::RuleSetInfo>>,
+    /// Clear was pressed in the log viewer: no sample backlog any more.
+    log_cleared: std::sync::atomic::AtomicBool,
     /// The server FOXY_AUTOCONNECT's launch connect picked.
     dialing: std::sync::Mutex<Option<ServerId>>,
     /// FOXY_CONNECT=ok|fail (foxyctl tests): connect and disconnect change the session (ok: Connected; fail: Error).
@@ -188,6 +190,7 @@ pub fn ports() -> Ports {
     let f = Arc::new(Fixture {
         state: std::env::var("FOXY_FIXTURE").unwrap_or_else(|_| "connected".into()),
         started: Instant::now(),
+        log_cleared: Default::default(),
         lat: std::sync::Mutex::new("tcp"),
         core,
         group,
@@ -786,7 +789,7 @@ impl Logs for Fixture {
     /// The sample lines, then (connected) one live Debug line every 2.5 s.
     fn fetch(&self, after: u64) -> Result<(Vec<LogLine>, u64)> {
         let n = self.started.elapsed().as_millis() as u64 / 2500;
-        if after == u64::MAX {
+        if after == u64::MAX && !self.log_cleared.load(std::sync::atomic::Ordering::Relaxed) {
             let first = if self.state == "error" { LOG_ERR } else { LOG_ON };
             return Ok((first.iter().map(|(level, text)| LogLine { level: *level, text: (*text).into() }).collect(), n));
         }
@@ -795,6 +798,10 @@ impl Logs for Fixture {
         }
         let lines = (after..n).map(|i| LogLine { level: LogLevel::Debug, text: LOG_LIVE[i as usize % LOG_LIVE.len()].into() }).collect();
         Ok((lines, n.max(after)))
+    }
+    fn clear(&self) -> Result<()> {
+        self.log_cleared.store(true, std::sync::atomic::Ordering::Relaxed);
+        Ok(())
     }
     fn export(&self, path: &std::path::Path, hide_hosts: &[String]) -> Result<()> {
         let hosts: Vec<&str> = hide_hosts.iter().map(String::as_str).collect();
