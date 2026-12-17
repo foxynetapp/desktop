@@ -432,7 +432,8 @@ impl Catalog for Fixture {
                 expires_days: Some(21),
                 update_hours: Some(12),
                 key_fingerprint: foxy_core::import::deep_link(text).and_then(|l| l.key).map(|k| foxy_core::usub::sign::fingerprint(&k)),
-                geo: Vec::new(),
+                // FOXY_GEO=prefetch|prefetch-404: the subscription names a provider geo file not held yet (the Add sheet prefetches it)
+                geo: std::env::var("FOXY_GEO").is_ok_and(|v| v.starts_with("prefetch")).then(|| "https://geo.nimbus.example/geosite.dat".to_string()).into_iter().collect(),
 
             })
         } else if text.starts_with("client") {
@@ -486,10 +487,10 @@ impl Catalog for Fixture {
     /// FOXY_GEO=update|fail: one provider geo file is due and already held, so its update toast runs: download
     /// progress over 3 s, then the rule-set processing (or the failure).
     fn run_due(&self) -> Vec<(String, Option<String>)> {
-        std::env::var_os("FOXY_GEO").map(|_| vec![("https://geo.nimbus.example/geosite.dat".to_string(), None)]).unwrap_or_default()
+        std::env::var("FOXY_GEO").ok().filter(|v| !v.starts_with("prefetch")).map(|_| vec![("https://geo.nimbus.example/geosite.dat".to_string(), None)]).unwrap_or_default()
     }
     fn geo_downloaded(&self, _: &str) -> bool {
-        std::env::var_os("FOXY_GEO").is_some()
+        std::env::var("FOXY_GEO").is_ok_and(|v| !v.starts_with("prefetch"))
     }
     fn fetch_asset_with(&self, _: &str, _: Option<&str>, progress: &(dyn Fn(u64, Option<u64>) + Sync)) -> Result<()> {
         for i in 0..=30u64 {
@@ -501,7 +502,13 @@ impl Catalog for Fixture {
         }
         Ok(())
     }
-    fn convert_srs(&self, _: Option<&str>, progress: &(dyn Fn(usize, usize) + Sync)) {
+    /// The Add sheet's prefetch: the same 3 s of progress as an update (FOXY_GEO=prefetch-404: the server's 404 page).
+    fn download_geo(&self, url: &str, etag: Option<&str>, progress: &(dyn Fn(u64, Option<u64>) + Sync)) -> Result<foxy_core::io_spec::HttpResponse> {
+        self.fetch_asset_with(url, etag, progress)?;
+        let status = if std::env::var("FOXY_GEO").is_ok_and(|v| v == "prefetch-404") { 404 } else { 200 };
+        Ok(foxy_core::io_spec::HttpResponse { status, headers: Vec::new(), body: Vec::new() })
+    }
+    fn convert_srs(&self,_: Option<&str>, progress: &(dyn Fn(usize, usize) + Sync)) {
         if std::env::var_os("FOXY_GEO").is_some() {
             for d in 0..=12 {
                 progress(d, 12);
