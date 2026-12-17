@@ -309,7 +309,8 @@ impl gpui::Render for Tip {
             .font_family(theme::SANS)
             .text_size(px(12.))
             .text_color(self.fg)
-            .whitespace_nowrap()
+            // short tips stay on one line; a long one (a full error) wraps inside the 400 px panel
+            .max_w(px(360.))
             .child(self.text.clone())
     }
 }
