@@ -785,6 +785,12 @@ impl X11WindowState {
                     Some((f32::from(size.width) as i32, f32::from(size.height) as i32));
             }
             size_hints.max_size = Some((max_texture_size as i32, max_texture_size as i32));
+            // A window that can't be resized says so (min = max), so tiling window managers float it
+            if !params.is_resizable {
+                let fixed = (bounds.size.width.0, bounds.size.height.0);
+                size_hints.min_size = Some(fixed);
+                size_hints.max_size = Some(fixed);
+            }
             check_reply(
                 || {
                     format!(

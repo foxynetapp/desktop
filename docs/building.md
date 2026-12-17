@@ -173,16 +173,18 @@ entry.
 ## Vendored code
 
 - `third_party/gpui-ce`: the GPUI community edition (Apache-2.0), at upstream commit
-  `6dfcc622ad064521cb547619a57d962f081778cc` from `github.com/gpui-ce/gpui-ce`, with three changes:
+  `6dfcc622ad064521cb547619a57d962f081778cc` from `github.com/gpui-ce/gpui-ce`, with four changes:
   1. Windows: a frame deferred while the window was idle is still drawn on the next vsync. Without this, the window
      could stay stale until the next input.
   2. Text inputs take an accessible name, and join tab order and the accessibility focus action through their own
      focus handle.
   3. Outer shadows follow CSS: a drop shadow never paints under its element (translucent glass showed its own glow
      through), and spread grows the corner radii.
+  4. Linux (X11 and Wayland): a window that can't be resized advertises min size = max size, so tiling window
+     managers (i3, sway) float it at its own size instead of tiling it.
 
   It is its own workspace, excluded from ours. To move to a newer upstream, take that commit's tree, re-apply the
-  three changes, and update the commit above.
+  four changes, and update the commit above.
 - `third_party/wireguard-go`: `github.com/sagernet/wireguard-go` (MIT) at
   `v0.0.8-0.20261126003404-5825d8004736`, used through a `replace` in `engines/go/go.mod`. One change in
   `conn/bind_std.go` `openStd`: once the IPv4 socket is open, an IPv6 socket that fails with any error is skipped

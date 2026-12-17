@@ -110,6 +110,8 @@ pub struct WaylandWindowState {
     app_id: Option<String>,
     title: Option<String>,
     window_min_size: Option<Size<Pixels>>,
+    /// A window that can't be resized: min = max = this, so tiling compositors float it.
+    fixed_size: Option<Size<Pixels>>,
     appearance: WindowAppearance,
     blur: Option<org_kde_kwin_blur::OrgKdeKwinBlur>,
     viewport: Option<wp_viewport::WpViewport>,
@@ -282,7 +284,8 @@ impl WaylandSurfaceState {
             None
         };
 
-        if let Some(size) = params.window_min_size {
+        let fixed_size = (!params.is_resizable).then_some(params.bounds.size);
+        if let Some(size) = fixed_size.or(params.window_min_size) {
             toplevel.set_min_size(f32::from(size.width) as i32, f32::from(size.height) as i32);
         }
 
@@ -613,9 +616,11 @@ impl WaylandWindowState {
             // Set max window size based on the GPU's maximum texture dimension.
             // This prevents the window from being resized larger than what the GPU can render.
             let max_texture_size = renderer.max_texture_size() as i32;
-            xdg_state
-                .toplevel
-                .set_max_size(max_texture_size, max_texture_size);
+            let (w, h) = match options.is_resizable {
+                false => (f32::from(options.bounds.size.width) as i32, f32::from(options.bounds.size.height) as i32),
+                true => (max_texture_size, max_texture_size),
+            };
+            xdg_state.toplevel.set_max_size(w, h);
         }
 
         Ok(Self {
@@ -626,6 +631,7 @@ impl WaylandWindowState {
             app_id: options.app_id,
             title,
             window_min_size: options.window_min_size,
+            fixed_size: (!options.is_resizable).then_some(options.bounds.size),
             icon: options.icon,
             generated_icons: Vec::default(),
             blur: None,
@@ -676,16 +682,18 @@ impl WaylandWindowState {
         if let Some(app_id) = self.app_id.as_ref() {
             xdg_state.toplevel.set_app_id(app_id.clone());
         }
-        if let Some(size) = self.window_min_size {
+        if let Some(size) = self.fixed_size.or(self.window_min_size) {
             xdg_state
                 .toplevel
                 .set_min_size(f32::from(size.width) as i32, f32::from(size.height) as i32);
         }
 
         let max_texture_size = self.renderer.max_texture_size() as i32;
-        xdg_state
-            .toplevel
-            .set_max_size(max_texture_size, max_texture_size);
+        let (w, h) = match self.fixed_size {
+            Some(size) => (f32::from(size.width) as i32, f32::from(size.height) as i32),
+            None => (max_texture_size, max_texture_size),
+        };
+        xdg_state.toplevel.set_max_size(w, h);
 
         if let Some(parent) = self.parent.as_ref() {
             let parent_toplevel = parent.toplevel();
