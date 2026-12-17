@@ -31,7 +31,7 @@ use windows::{
 /// (file name, lowercase SHA-256) of each engine DLL at build time.
 const MANIFEST: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/engine_manifest.rs"));
 /// Every engine DLL. All must be there and match.
-pub const DLLS: [&str; 3] = ["foxy-engine.dll", "libcronet.dll", "wintun.dll"];
+pub const DLLS: [&str; 2] = ["foxy-engine.dll", "libcronet.dll"];
 /// Kept open (deny write/delete) too: the kill switch permits these by path.
 const EXES: [&str; 3] = ["foxy.exe", "foxy-probe.exe", "foxy-service.exe"];
 

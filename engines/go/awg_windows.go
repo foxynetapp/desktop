@@ -16,9 +16,8 @@ import (
 	stun "github.com/sagernet/sing-tun"
 )
 
-// AmneziaWG: amneziawg-go (userspace) on a Wintun adapter made through sing-tun's embedded Wintun copy
-// (one copy per process; amneziawg-go's own tun package would load a second, wintun.dll). The service
-// configures addresses, routes and DNS on the adapter; this only moves packets.
+// AmneziaWG: amneziawg-go (userspace) on a Wintun adapter made through sing-tun's embedded Wintun copy (one copy per
+// process; see wintun/dll.go). The service configures addresses, routes and DNS on the adapter; this only moves packets.
 
 // wintunDevice adapts sing-tun's Windows TUN to amneziawg-go's tun.Device (one packet per call).
 type wintunDevice struct {

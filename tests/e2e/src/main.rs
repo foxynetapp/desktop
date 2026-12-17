@@ -275,54 +275,24 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-/// `foxy-e2e wintun`: create and close Wintun adapters under a few names, to see what collides.
+/// `foxy-e2e wintun sb xr ...` (administrator): starts a sing-box (`sb`) or Xray (`xr`) TUN through the engine, in
+/// order, each held until the end. Both use Wintun; a second Wintun copy in one process fails to create an adapter.
+/// The TUNs have no routes, so they touch nothing.
 fn wintun_probe() -> Result<()> {
-    type Create = unsafe extern "system" fn(*const u16, *const u16, *const u8) -> *mut std::ffi::c_void;
-    type Close = unsafe extern "system" fn(*mut std::ffi::c_void);
-    let dir = std::env::current_exe()?.parent().unwrap().to_path_buf();
-    // SAFETY: the signed wintun.dll next to the exe.
-    let lib = unsafe { libloading::Library::new(dir.join("wintun.dll"))? };
-    let (create, close) = unsafe { (*lib.get::<Create>(b"WintunCreateAdapter")?, *lib.get::<Close>(b"WintunCloseAdapter")?) };
-    let w = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
-    // A sing-box TUN with no routes (touches nothing), to see whether two Wintun copies can coexist.
     let engine = Engine::load(&foxy_engine::default_path()?)?;
-    let sb = br#"{"log":{"level":"warn"},"inbounds":[{"type":"tun","tag":"t","interface_name":"foxy-probe-sb","address":["172.29.0.1/30"],"auto_route":false,"stack":"gvisor"}],"outbounds":[{"type":"direct"}]}"#;
-    let order: Vec<String> = std::env::args().skip(2).collect();
     let mut held = Vec::new();
-    for step in order {
-        let step = step.as_str();
-        if step == "sb" {
-            match engine.start(foxy_engine::Kind::SingBox, sb) {
-                Ok(i) => { println!("sing-box TUN: ok"); held.push(i); }
-                Err(e) => println!("sing-box TUN: FAILED {e:#}"),
+    for (i, step) in std::env::args().skip(2).enumerate() {
+        let (kind, cfg) = match step.as_str() {
+            "sb" => (foxy_engine::Kind::SingBox, format!(r#"{{"log":{{"level":"warn"}},"inbounds":[{{"type":"tun","tag":"t","interface_name":"foxy-probe-sb{i}","address":["172.29.{i}.1/30"],"auto_route":false,"stack":"gvisor"}}],"outbounds":[{{"type":"direct"}}]}}"#)),
+            "xr" => (foxy_engine::Kind::Xray, format!(r#"{{"log":{{"loglevel":"warning"}},"inbounds":[{{"tag":"t","protocol":"tun","settings":{{"name":"foxy-probe-xr{i}","mtu":1500,"gateway":["172.30.{i}.1/30"]}}}}],"outbounds":[{{"protocol":"freedom"}}]}}"#)),
+            s => anyhow::bail!("unknown step {s}: sb or xr"),
+        };
+        match engine.start(kind, cfg.as_bytes()) {
+            Ok(inst) => {
+                println!("{step}{i}: ok");
+                held.push(inst);
             }
-            continue;
-        }
-        let ty = "Foxy";
-        let name = step;
-        // SAFETY: valid wide strings, null GUID.
-        let h = unsafe { create(w(name).as_ptr(), w(ty).as_ptr(), std::ptr::null()) };
-        let e = std::io::Error::last_os_error();
-        println!("wintun.dll {name}: {}", if h.is_null() { format!("FAILED {e}") } else { "ok".into() });
-        if !h.is_null() {
-            std::thread::sleep(std::time::Duration::from_millis(300));
-            unsafe { close(h) };
-        }
-    }
-    drop(held);
-    if true {
-        return Ok(());
-    }
-    for name in ["foxy-l3", "foxyprobe1"] {
-        for ty in ["Foxy", "Wintun"] {
-            // SAFETY: valid wide strings, null GUID.
-            let h = unsafe { create(w(name).as_ptr(), w(ty).as_ptr(), std::ptr::null()) };
-            let e = std::io::Error::last_os_error();
-            println!("{name} / {ty}: {}", if h.is_null() { format!("FAILED {e}") } else { "ok".into() });
-            if !h.is_null() {
-                unsafe { close(h) };
-                std::thread::sleep(std::time::Duration::from_millis(500));
-            }
+            Err(e) => println!("{step}{i}: FAILED {e:#}"),
         }
     }
     Ok(())
