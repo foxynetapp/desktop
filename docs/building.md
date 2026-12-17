@@ -46,7 +46,8 @@ cargo build --release         # target/release: foxy, foxy-service, foxy-probe, 
 
 The engine library and the geo files go next to the programs: the library beside them, the `.dat` files in `geo/`.
 Cronet's library (`libcronet.dll`, NaiveProxy) goes beside the engine library; on Windows the engine loads it from
-its own folder only.
+its own folder only. On Windows `wintun.dll` (Xray's TUN; `build.sh` copies the signed one sing-tun embeds) goes there
+too, loaded the same way.
 `foxy-service`'s build embeds the SHA-256 of each engine DLL in `FOXY_ENGINES_DIR` (default `engines/out`). The
 portable Windows service refuses any other DLL, so build the service after the engines you ship.
 

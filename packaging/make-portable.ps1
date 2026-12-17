@@ -19,7 +19,7 @@ if ($LASTEXITCODE -ne 0) { throw "git rev-parse failed" }
 if (& git -C $repo status --porcelain --untracked-files=no) { $commit += '-dirty' }
 $name = "foxy-portable-$version-$commit-win-x64"
 $exes = 'foxy.exe', 'foxyctl.exe', 'foxy-service.exe', 'foxy-probe.exe', 'foxy-updater.exe'
-$dlls = 'foxy-engine.dll', 'libcronet.dll'
+$dlls = 'foxy-engine.dll', 'libcronet.dll', 'wintun.dll'
 
 # the portable service refuses any DLL whose hash isn't in its manifest: check before shipping a zip that can't connect
 $service = [IO.File]::ReadAllText((Join-Path $From 'foxy-service.exe'), [Text.Encoding]::ASCII)

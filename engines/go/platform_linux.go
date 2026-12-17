@@ -12,6 +12,9 @@ import (
 // tid: exported calls run on their caller's thread, so each caller reads its own engine_last_error.
 func tid() int { return unix.Gettid() }
 
+// wintunLibrary: Windows only (Xray's TUN).
+func wintunLibrary() error { return nil }
+
 // labelled is a path sing-box can log to (a pipe) whose lines reach stderr tagged with label: sing-box logs per
 // instance, so each of the parallel probes says whose line it is. done waits (<= 1 s) for the last line.
 func labelled(label string) (path string, done func(), err error) {

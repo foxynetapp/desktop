@@ -18,7 +18,7 @@ lib=$app/usr/lib/foxy
 install -d "$lib/geo" "$app/usr/share/doc/foxy"
 for f in foxy foxyctl foxy-service foxy-probe foxy-updater; do install -m 0755 "$from/$f" "$lib/"; done
 install -m 0644 "$engines/libfoxy-engine.so" "$lib/"
-[ -f "$engines/libcronet.so" ] && install -m 0644 "$engines/libcronet.so" "$lib/"
+install -m 0644 "$engines/libcronet.so" "$lib/"
 install -m 0644 "$geo/geoip.dat" "$geo/geosite.dat" "$lib/geo/"
 install -m 0755 "$here/AppRun" "$app/AppRun"
 install -m 0644 "$here/foxy.desktop" "$app/foxy.desktop"
