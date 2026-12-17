@@ -58,6 +58,6 @@ gtk = "0.19"
 
 [target.'cfg(windows)'.dependencies]
 nokhwa = { version = "0.10.11", default-features = false, features = ["input-msmf"] }
-windows = { version = "0.62", features = ["Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_System_Pipes", "Win32_System_Console", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_RemoteDesktop", "Win32_System_Threading", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinInet", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Globalization", "Win32_System_SystemInformation", "ApplicationModel_DataTransfer", "Foundation", "Win32_UI_Shell", "Win32_System_Com"] }
+windows = { version = "0.62", features = ["Win32_UI_WindowsAndMessaging", "Win32_Graphics_Dwm", "Win32_UI_HiDpi", "Win32_System_Pipes", "Win32_System_Console", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_RemoteDesktop", "Win32_System_Threading", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinInet", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Globalization", "Win32_System_SystemInformation", "ApplicationModel_DataTransfer", "Foundation", "Win32_UI_Shell", "Win32_System_Com"] }
 windows-registry = "0.6"
 tray-icon = "0.27.0"

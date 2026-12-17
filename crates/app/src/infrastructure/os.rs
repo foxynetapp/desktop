@@ -265,6 +265,39 @@ pub fn set_topmost(title: &str, on: bool) {
     }
 }
 
+/// The panel window's native title bar follows the app's theme (dark/light), and on Windows 11 takes `caption`
+/// (the background's top edge) with `text` for the title. Windows 10 has no caption colour: that call fails, and is
+/// logged once.
+#[cfg(windows)]
+pub fn set_title_bar(title: &str, dark: bool, caption: [u8; 3], text: [u8; 3]) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use windows::Win32::Graphics::Dwm::{DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SendMessageW, WM_NCACTIVATE};
+    static LOGGED: AtomicBool = AtomicBool::new(false);
+    let colorref = |c: [u8; 3]| c[0] as u32 | (c[1] as u32) << 8 | (c[2] as u32) << 16;
+    let dark = windows::core::BOOL::from(dark);
+    for h in thread_windows(title) {
+        // SAFETY: a live window of this thread; each value outlives its call and has the size passed.
+        unsafe {
+            if let Err(e) = DwmSetWindowAttribute(h, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark as *const _ as _, 4) {
+                eprintln!("title bar: dark mode: {e}");
+            }
+            let r = DwmSetWindowAttribute(h, DWMWA_CAPTION_COLOR, &colorref(caption) as *const u32 as _, 4)
+                .and_then(|_| DwmSetWindowAttribute(h, DWMWA_TEXT_COLOR, &colorref(text) as *const u32 as _, 4));
+            if let Err(e) = r
+                && !LOGGED.swap(true, Ordering::Relaxed)
+            {
+                eprintln!("title bar: no caption colour (Windows 11 only): {e}");
+            }
+            // Windows 10 repaints the frame with the new theme only on an activation change: flip its look and back
+            let active = GetForegroundWindow() == h;
+            SendMessageW(h, WM_NCACTIVATE, Some(WPARAM(!active as usize)), Some(LPARAM(0)));
+            SendMessageW(h, WM_NCACTIVATE, Some(WPARAM(active as usize)), Some(LPARAM(0)));
+        }
+    }
+}
+
 /// The Share sheet's "Share…": Windows' share flyout for the panel window, carrying `text`.
 #[cfg(windows)]
 pub fn share_text(window_title: &str, title: &str, text: &str) -> anyhow::Result<()> {
@@ -321,3 +354,6 @@ pub fn local_hms() -> String {
 
 #[cfg(not(windows))]
 pub fn set_topmost(_title: &str, _on: bool) {}
+
+#[cfg(not(windows))]
+pub fn set_title_bar(_title: &str, _dark: bool, _caption: [u8; 3], _text: [u8; 3]) {}
