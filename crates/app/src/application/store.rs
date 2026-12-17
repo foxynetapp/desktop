@@ -16,8 +16,11 @@ pub struct Store {
     pub servers: HashMap<String, Vec<ServerView>>,
     /// The group tab open in the server sheet.
     pub active_group: Option<String>,
-    /// The server on the main screen's row (last used, or the first one).
+    /// The server Connect uses next and the server list marks (core's last target, or the first one).
     pub selected: Option<ServerView>,
+    /// The session's server while one runs (Connecting, Connected or Error), which can differ from `selected`: a
+    /// copy saved while connected is selected without moving the tunnel.
+    pub live: Option<String>,
     pub conn: Conn,
     pub tunnel_if: Option<String>,
     pub stats: Stats,
@@ -52,10 +55,16 @@ impl Store {
         self.servers.values().flatten().find(|s| s.id == id)
     }
 
-    pub fn set_catalog(&mut self, groups: Vec<GroupView>, servers: HashMap<String, Vec<ServerView>>) {
+    /// The server that describes the session on screen: the live one while a session runs, else the selected one.
+    pub fn shown(&self) -> Option<&ServerView> {
+        self.live.as_deref().and_then(|id| self.server(id)).or(self.selected.as_ref())
+    }
+
+    /// `last`: core's last target, which wins (a saved copy, a connect); then the kept selection, then the first server.
+    pub fn set_catalog(&mut self, groups: Vec<GroupView>, servers: HashMap<String, Vec<ServerView>>, last: Option<String>) {
         self.groups = groups;
         self.servers = servers;
-        let keep = self.selected.as_ref().and_then(|s| self.server(&s.id)).cloned();
+        let keep = last.as_deref().and_then(|id| self.server(id)).or_else(|| self.selected.as_ref().and_then(|s| self.server(&s.id))).cloned();
         self.selected = keep.or_else(|| {
             self.groups.iter().find_map(|g| self.servers.get(&g.id).and_then(|v| v.first()).cloned())
         });
@@ -84,11 +93,15 @@ impl Store {
                     SessionState::Connected { .. } => Conn::Connected,
                     SessionState::Error { diagnosis } => Conn::Error { reason: hint.clone().unwrap_or_else(|| diagnosis.message.clone()) },
                 };
-                if let Some(id) = server
-                    && let Some(s) = self.server(&id.0.to_string()).cloned()
+                // a new session's server becomes the selection (tray, foxyctl, auto-connect); a running one doesn't
+                // pull it back from a copy saved since
+                let live = server.map(|id| id.0.to_string());
+                if live != self.live
+                    && let Some(s) = live.as_deref().and_then(|id| self.server(id)).cloned()
                 {
                     self.selected = Some(s);
                 }
+                self.live = live;
                 self.tunnel_if = tunnel_if.clone();
                 self.engine = engine.clone();
                 self.ports = ports.clone();
@@ -141,6 +154,7 @@ mod tests {
         s.set_catalog(
             vec![GroupView { id: "g".into(), name: "G".into(), subscription: true, builtin: false, usage: None, used: None, ..Default::default() }],
             HashMap::from([("g".into(), vec![server("1"), server("2")])]),
+            None,
         );
         assert_eq!(s.selected.as_ref().unwrap().id, "1");
         let status = |state, up_bytes, down_bytes| ServiceEvent::Status {
@@ -174,5 +188,34 @@ mod tests {
         assert_eq!(s.conn, Conn::Error { reason: "Install the ppp package".into() });
         s.apply_status(&failed(None), 5000);
         assert_eq!(s.conn, Conn::Error { reason: "diag-engine-start".into() });
+    }
+
+    /// A copy saved while connected is selected (core's last target) but the session keeps its server on screen.
+    #[test]
+    fn saved_copy_selected_while_live() {
+        let mut s = Store::default();
+        let groups = vec![GroupView { id: "g".into(), name: "G".into(), ..Default::default() }];
+        let cat = |ids: &[&str]| HashMap::from([("g".to_string(), ids.iter().map(|i| server(i)).collect::<Vec<_>>())]);
+        s.set_catalog(groups.clone(), cat(&["1", "2"]), Some("2".into()));
+        assert_eq!(s.selected.as_ref().unwrap().id, "2", "the last target wins over the first server");
+        let connected = |id| ServiceEvent::Status {
+            event: SessionEvent { state: SessionState::Connected { server: foxy_core::model::ServerId(id) }, up_bytes: 0, down_bytes: 0, connected_ms: None, notices: Vec::new(), traffic_mode: None },
+            tunnel_if: None,
+            engine: None,
+            ports: Default::default(),
+            hint: None,
+            blocking: false,
+        };
+        s.apply_status(&connected(2), 0);
+        // save a copy "3": core points the last target at it
+        s.set_catalog(groups.clone(), cat(&["1", "2", "3"]), Some("3".into()));
+        s.apply_status(&connected(2), 1000);
+        assert_eq!(s.selected.as_ref().unwrap().id, "3", "the poll doesn't pull the selection back");
+        assert_eq!(s.shown().unwrap().id, "2", "the session shows the server it runs on");
+        // a session on another server (tray, foxyctl) moves the selection
+        s.apply_status(&connected(1), 2000);
+        assert_eq!(s.selected.as_ref().unwrap().id, "1");
+        s.apply_status(&ServiceEvent::Status { event: SessionEvent { state: SessionState::Disconnected, up_bytes: 0, down_bytes: 0, connected_ms: None, notices: Vec::new(), traffic_mode: None }, tunnel_if: None, engine: None, ports: Default::default(), hint: None, blocking: false }, 3000);
+        assert_eq!(s.live, None);
     }
 }

@@ -399,6 +399,26 @@ impl CoreClient {
         }
     }
 
+    /// The editor's Save: an update or a new server, or (`copy`) a copy that core makes the selection.
+    fn save_draft(&self, d: &EditorDoc, copy: bool) -> Result<String> {
+        let group = if d.group_id.is_empty() { self.my_servers()? } else { GroupId(d.group_id.parse()?) };
+        let draft = foxy_core::model::ServerDraft {
+            id: d.server_id.as_deref().map(str::parse).transpose()?.map(ServerId),
+            group,
+            name: d.name.clone(),
+            protocol: d.protocol.clone(),
+            data: d.data.clone(),
+            country: d.country.clone(),
+            overrides: serde_json::from_value(d.overrides.clone()).unwrap_or_default(),
+        };
+        let saved = if copy { block_on(self.core.save_copy(draft)) } else { block_on(self.core.save_server(draft)) };
+        match saved {
+            Ok(id) => Ok(id.0.to_string()),
+            Err(CoreError::Invalid(issues)) => bail!("{}", issues.iter().map(|i| self.text(i.message)).collect::<Vec<_>>().join(" ")),
+            Err(e) => Err(e.into()),
+        }
+    }
+
     /// Core's built-in group (it always exists and keeps its id when renamed).
     fn my_servers(&self) -> Result<GroupId> {
         Ok(foxy_core::model::MY_SERVERS)
@@ -973,21 +993,10 @@ impl Catalog for CoreClient {
         Ok(block_on(self.core.validate(protocol, data))?.into_iter().map(|i| (i.field, i.message.to_string())).collect())
     }
     fn save(&self, d: &EditorDoc) -> Result<String> {
-        let group = if d.group_id.is_empty() { self.my_servers()? } else { GroupId(d.group_id.parse()?) };
-        let draft = foxy_core::model::ServerDraft {
-            id: d.server_id.as_deref().map(str::parse).transpose()?.map(ServerId),
-            group,
-            name: d.name.clone(),
-            protocol: d.protocol.clone(),
-            data: d.data.clone(),
-            country: d.country.clone(),
-            overrides: serde_json::from_value(d.overrides.clone()).unwrap_or_default(),
-        };
-        match block_on(self.core.save_server(draft)) {
-            Ok(id) => Ok(id.0.to_string()),
-            Err(CoreError::Invalid(issues)) => bail!("{}", issues.iter().map(|i| self.text(i.message)).collect::<Vec<_>>().join(" ")),
-            Err(e) => Err(e.into()),
-        }
+        self.save_draft(d, false)
+    }
+    fn save_copy(&self, d: &EditorDoc) -> Result<String> {
+        self.save_draft(d, true)
     }
     fn inherited(&self, group_id: &str, overrides: &Value) -> Result<Value> {
         let group = if group_id.is_empty() { self.my_servers()? } else { GroupId(group_id.parse()?) };

@@ -547,14 +547,15 @@ impl Panel {
                     for g in &groups {
                         servers.insert(g.id.clone(), ports.catalog.servers(&g.id)?);
                     }
-                    // launch: the settings, the last target and whether a session already runs
-                    let launch = (!launched).then(|| (ports.catalog.settings().ok().map(|(v, _)| v), ports.catalog.last_target(), ports.tunnel.status().ok()));
-                    anyhow::Ok((groups, servers, protocols, lat, removed, launch))
+                    // core's selection (last target); at launch also the settings and whether a session already runs
+                    let last = ports.catalog.last_target();
+                    let launch = (!launched).then(|| (ports.catalog.settings().ok().map(|(v, _)| v), ports.tunnel.status().ok()));
+                    anyhow::Ok((groups, servers, protocols, lat, removed, last, launch))
                 })
                 .await;
             this.update(cx, |this, cx| {
                 match loaded {
-                    Ok((groups, servers, protocols, lat, removed, launch)) => {
+                    Ok((groups, servers, protocols, lat, removed, last, launch)) => {
                         this.store.protocols = protocols;
                         this.lat_method = lat;
                         // a removed selection falls back to the first server (set_catalog); say why
@@ -562,9 +563,9 @@ impl Panel {
                             let lines: Vec<String> = removed.iter().map(|(name, live)| this.s.t_with(if *live { "notice-server-removed.connected" } else { "notice-server-removed" }, &[("name", name)])).collect();
                             this.sheet_notice = Some(lines.join(" "));
                         }
-                        this.store.set_catalog(groups, servers);
+                        this.store.set_catalog(groups, servers, last.clone());
                         // only a load that worked counts as the launch
-                        if let Some((Some(settings), last, status)) = launch
+                        if let Some((Some(settings), status)) = launch
                             && !std::mem::replace(&mut this.launched, true)
                         {
                             this.on_launch(Some(settings), last, status, cx);
@@ -651,7 +652,7 @@ impl Panel {
             Conn::Connected => 2,
             Conn::Error { .. } => 3,
         };
-        let key = (kind, matches!(kind, 1 | 2).then(|| self.store.selected.as_ref().map(|s| s.id.clone())).flatten());
+        let key = (kind, matches!(kind, 1 | 2).then(|| self.store.shown().map(|s| s.id.clone())).flatten());
         if self.session_key.as_ref() != Some(&key) {
             let first = self.session_key.replace(key).is_none();
             if !first {
@@ -686,7 +687,7 @@ impl Panel {
                 .detach();
             }
             if self.store.conn == Conn::Connected
-                && let Some(id) = self.store.selected.as_ref().map(|s| s.id.clone())
+                && let Some(id) = self.store.shown().map(|s| s.id.clone())
             {
                 // a new connection shows the real delay through it on the ping tile
                 self.through_tunnel(id, cx);
@@ -717,6 +718,8 @@ impl Panel {
         if let Some(s) = self.store.server(&server_id).cloned() {
             self.store.selected = Some(s);
         }
+        // the card shows the new server at once, not the one being left
+        self.store.live = Some(server_id.clone());
         self.store.conn = Conn::Connecting;
         self.sheet = None;
         self.sync_globe(cx);
@@ -758,9 +761,9 @@ impl Panel {
         self.remove(in_use, move |c| c.delete_group(&id, keep), cx, done);
     }
 
-    /// The selected server matches and a session holds it (the Error state counts: its kill-switch block is still up).
+    /// The session's server matches (the Error state counts: its kill-switch block is still up).
     fn in_use(&self, is: impl Fn(&crate::application::model::ServerView) -> bool) -> bool {
-        matches!(self.store.conn, Conn::Connected | Conn::Connecting | Conn::Error { .. }) && self.store.selected.as_ref().is_some_and(is)
+        matches!(self.store.conn, Conn::Connected | Conn::Connecting | Conn::Error { .. }) && self.store.shown().is_some_and(is)
     }
 
     /// Runs a delete, disconnecting first when `in_use`; a failed disconnect leaves everything in place.
@@ -827,7 +830,7 @@ impl Panel {
         if ids.is_empty() {
             return;
         }
-        let through = (self.store.conn == Conn::Connected).then(|| self.store.selected.as_ref().map(|s| s.id.clone())).flatten().filter(|s| ids.contains(s));
+        let through = (self.store.conn == Conn::Connected).then(|| self.store.shown().map(|s| s.id.clone())).flatten().filter(|s| ids.contains(s));
         let rest: Vec<String> = ids.iter().filter(|id| Some(*id) != through.as_ref()).cloned().collect();
         if let Some(id) = through {
             self.through_tunnel(id, cx);
@@ -1201,7 +1204,7 @@ impl Panel {
             Conn::Connecting => GlobeState::Connecting,
             Conn::Error { .. } => GlobeState::Error,
             Conn::Connected => {
-                let s = self.store.selected.as_ref();
+                let s = self.store.shown();
                 GlobeState::Connected { position: s.and_then(|s| s.position), country: s.map(|s| s.country.clone()).unwrap_or_default() }
             }
         };

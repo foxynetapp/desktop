@@ -192,6 +192,10 @@ pub trait Catalog: Send + Sync {
     fn save(&self, _doc: &EditorDoc) -> Result<String> {
         anyhow::bail!("not available")
     }
+    /// Saves the editor's copy of a server as a new user server, which core makes the selection. Returns its id.
+    fn save_copy(&self, doc: &EditorDoc) -> Result<String> {
+        self.save(doc)
+    }
     /// What the draft's overrides resolve to in `group_id`: `Resolved` as JSON (value + scope per member).
     fn inherited(&self, _group_id: &str, _overrides: &Value) -> Result<Value> {
         anyhow::bail!("not available")

@@ -61,6 +61,8 @@ pub struct Fixture {
     session: std::sync::Mutex<Option<SessionState>>,
     /// Servers the editor created: (view id = ADDED + core id, group id, name, protocol label).
     added: std::sync::Mutex<Vec<(u64, String, String, String)>>,
+    /// The selection as core keeps it (`last_target`), under view ids: a saved copy.
+    last: std::sync::Mutex<Option<String>>,
 }
 
 /// Editor-created servers' view ids start here, past the sample rows; the rest is the in-memory core's id.
@@ -194,6 +196,7 @@ pub fn ports() -> Ports {
         dialing: std::sync::Mutex::new(None),
         session: std::sync::Mutex::new(None),
         added: std::sync::Mutex::new(Vec::new()),
+        last: std::sync::Mutex::new(None),
         rule_sets: std::sync::Mutex::new({
             let now = now_secs();
             HashMap::from([
@@ -654,6 +657,14 @@ impl Catalog for Fixture {
         let view = ADDED + id.0 as u64;
         self.added.lock().unwrap().push((view, group, d.name.clone(), d.protocol_label.clone()));
         Ok(view.to_string())
+    }
+    fn save_copy(&self, d: &EditorDoc) -> Result<String> {
+        let id = self.save(&EditorDoc { server_id: None, ..d.clone() })?;
+        *self.last.lock().unwrap() = Some(id.clone());
+        Ok(id)
+    }
+    fn last_target(&self) -> Option<String> {
+        self.last.lock().unwrap().clone()
     }
     fn inherited(&self, _: &str, overrides: &Value) -> Result<Value> {
         let o = serde_json::from_value(overrides.clone()).unwrap_or_default();
