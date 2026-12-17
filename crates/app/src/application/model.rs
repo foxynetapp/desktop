@@ -112,7 +112,8 @@ pub enum Conn {
     Disconnected,
     Connecting,
     Connected,
-    Error { reason: String },
+    /// `heading`: the card's Fluent id ([`foxy_core::session::error_heading`]); `reason`: the text or id under it.
+    Error { heading: &'static str, reason: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]

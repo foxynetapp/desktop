@@ -95,7 +95,11 @@ impl Store {
                     SessionState::Disconnected => Conn::Disconnected,
                     SessionState::Connecting { .. } => Conn::Connecting,
                     SessionState::Connected { .. } => Conn::Connected,
-                    SessionState::Error { diagnosis } => Conn::Error { reason: hint.clone().unwrap_or_else(|| diagnosis.message.clone()) },
+                    SessionState::Error { diagnosis } => Conn::Error {
+                        // a service hint replaces the text, not the cause
+                        heading: foxy_core::session::error_heading(&diagnosis.message),
+                        reason: hint.clone().unwrap_or_else(|| diagnosis.message.clone()),
+                    },
                 };
                 // a new session's server becomes the selection (tray, foxyctl, auto-connect); a running one doesn't
                 // pull it back from a copy saved since
@@ -126,7 +130,7 @@ impl Store {
                     self.stats = Stats::default();
                 }
             }
-            ServiceEvent::Rejected(reason) => self.conn = Conn::Error { reason: reason.clone() },
+            ServiceEvent::Rejected(reason) => self.conn = Conn::Error { heading: "ui-error-local", reason: reason.clone() },
             ServiceEvent::Hello { .. } | ServiceEvent::Logs { .. } | ServiceEvent::Asset { .. } | ServiceEvent::Logged => {}
         }
     }
@@ -190,9 +194,9 @@ mod tests {
             blocking: false,
         };
         s.apply_status(&failed(Some("Install the ppp package")), 4000);
-        assert_eq!(s.conn, Conn::Error { reason: "Install the ppp package".into() });
+        assert_eq!(s.conn, Conn::Error { heading: "ui-error-local", reason: "Install the ppp package".into() });
         s.apply_status(&failed(None), 5000);
-        assert_eq!(s.conn, Conn::Error { reason: "diag-engine-start".into() });
+        assert_eq!(s.conn, Conn::Error { heading: "ui-error-local", reason: "diag-engine-start".into() });
     }
 
     /// A copy saved while connected is selected (core's last target) but the session keeps its server on screen.

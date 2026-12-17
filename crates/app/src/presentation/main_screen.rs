@@ -831,9 +831,9 @@ impl Panel {
 
     fn error_box(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let t = &self.theme;
-        let reason = match &self.store.conn {
-            Conn::Error { reason } => reason.clone(),
-            _ => String::new(),
+        let (heading, reason) = match &self.store.conn {
+            Conn::Error { heading, reason } => (*heading, reason.clone()),
+            _ => ("ui-error-server", String::new()),
         };
         div()
             .id("error")
@@ -845,7 +845,7 @@ impl Panel {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(div().text_size(px(13.)).line_height(px(19.)).text_color(t.fg2).child(lead(&self.s.t("ui-error-title"), t.err, &reason)))
+            .child(div().text_size(px(13.)).line_height(px(19.)).text_color(t.fg2).child(lead(&self.s.t(heading), t.err, &reason)))
             .child(
                 div()
                     .flex()
@@ -937,7 +937,7 @@ impl Panel {
             State::Error => (
                 "ui-diag-error-title",
                 match &s.conn {
-                    Conn::Error { reason } => reason.clone(),
+                    Conn::Error { reason, .. } => reason.clone(),
                     _ => String::new(),
                 },
                 t.err,
