@@ -2,6 +2,7 @@
 
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
+use foxy_core::session::error_heading;
 use gpui::{Context, Entity, FocusHandle, Focusable, Render, ScrollHandle, Task, Window, actions, deferred, div, img, prelude::*, relative};
 use gpui_ce_elements::editable_text::{EditableTextState, StringStorage};
 
@@ -634,9 +635,9 @@ impl Panel {
                 self.store.apply_status(&ev, self.now_ms());
                 // a block with no session behind it (held over an update, left by a crash): show it, with Disconnect
                 if self.store.conn == Conn::Disconnected && self.store.blocking {
-                    self.store.conn = Conn::Error { reason: self.s.t("ui-set-ks-on") };
+                    self.store.conn = Conn::Error { heading: error_heading("ui-set-ks-on"), reason: self.s.t("ui-set-ks-on") };
                 }
-                if let Conn::Error { reason } = &mut self.store.conn
+                if let Conn::Error { reason, .. } = &mut self.store.conn
                     && reason.starts_with("diag-")
                 {
                     *reason = self.ports.catalog.text(reason);
@@ -644,11 +645,12 @@ impl Panel {
             }
             Err(e) => {
                 // the portable build's own service: declined UAC prompt, didn't start, installed Foxy busy
-                let portable = e.downcast_ref::<crate::infrastructure::service_client::PortableError>().map(|p| self.s.t(p.id()));
-                self.store.service_error = Some(portable.clone().or_else(|| self.dialer_text(&e, "")).unwrap_or_else(|| format!("{e:#}")));
+                let portable = e.downcast_ref::<crate::infrastructure::service_client::PortableError>().map(|p| p.id());
+                self.store.service_error = Some(portable.map(|id| self.s.t(id)).or_else(|| self.dialer_text(&e, "")).unwrap_or_else(|| format!("{e:#}")));
                 // A live session we can't see any more is not "connected".
                 if matches!(self.store.conn, Conn::Connecting | Conn::Connected) {
-                    self.store.conn = Conn::Error { reason: portable.unwrap_or_else(|| "Lost contact with the Foxy service.".into()) };
+                    let id = portable.unwrap_or("ui-service-lost");
+                    self.store.conn = Conn::Error { heading: error_heading(id), reason: self.s.t(id) };
                 }
             }
         }

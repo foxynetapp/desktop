@@ -247,7 +247,7 @@ impl Panel {
             Conn::Disconnected => (ctl::State::Disconnected, None),
             Conn::Connecting => (ctl::State::Connecting, None),
             Conn::Connected => (ctl::State::Connected, None),
-            Conn::Error { reason } => (ctl::State::Error, Some(reason.clone())),
+            Conn::Error { reason, .. } => (ctl::State::Error, Some(reason.clone())),
         };
         let on = state == ctl::State::Connected;
         let latency_ms = s.shown().and_then(|x| match s.latency.get(&x.id) {
