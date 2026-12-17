@@ -22,6 +22,8 @@ fn random<const N: usize>() -> [u8; N] {
 
 pub struct ReceiveServer {
     listener: TcpListener,
+    /// This device's LAN addresses: a connection that arrived on any other (Foxy's tunnel) is dropped.
+    lan: Vec<IpAddr>,
     /// `None` when the discovery port is taken (another Foxy receiving): the QR still works, typing doesn't.
     udp: Option<UdpSocket>,
     receiver: Receiver,
@@ -33,19 +35,23 @@ pub struct ReceiveServer {
 }
 
 impl ReceiveServer {
-    /// Binds TCP to this device's LAN address only (never 0.0.0.0). Discovery binds the wildcard address,
-    /// because a socket bound to one address doesn't get broadcasts; core answers LAN peers only.
+    /// TCP and discovery bind the wildcard address: with two networks (Ethernet and Wi-Fi) the peer may come in on
+    /// either, and a socket bound to one address gets no broadcasts. Only connections that arrived on a LAN address
+    /// are served, and core answers LAN peers only. The QR shows the first LAN address.
     pub fn start() -> Result<Self> {
-        let (ip, _) = lan_ip().ok_or_else(|| anyhow!("no LAN address"))?;
-        let listener = TcpListener::bind((ip, 0))?;
+        let lan: Vec<IpAddr> = lan_ips().into_iter().map(|(ip, _)| ip).collect();
+        let ip = *lan.first().ok_or_else(|| anyhow!("no LAN address"))?;
+        let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0))?;
         listener.set_nonblocking(true)?;
         let port = listener.local_addr()?.port();
-        let udp = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, receive::DISCOVERY_PORT)).ok();
+        let udp = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, receive::DISCOVERY_PORT))
+            .inspect_err(|e| eprintln!("receive: discovery port {}: {e} (typed codes won't find this device)", receive::DISCOVERY_PORT))
+            .ok();
         if let Some(u) = &udp {
             u.set_nonblocking(true)?;
         }
         let receiver = Receiver::new(random(), now_ms());
-        Ok(Self { qr: receiver.qr(&ip.to_string(), port), shown: receiver.shown(), listener, udp, receiver, port })
+        Ok(Self { qr: receiver.qr(&ip.to_string(), port), shown: receiver.shown(), listener, lan, udp, receiver, port })
     }
 
     pub fn expires_ms(&self) -> i64 {
@@ -86,6 +92,9 @@ impl ReceiveServer {
     }
 
     fn serve(&mut self, mut c: TcpStream, peer: IpAddr) -> Option<receive::Reply> {
+        if !self.lan.contains(&c.local_addr().ok()?.ip()) {
+            return None; // not on a LAN address: dropped unread
+        }
         c.set_nonblocking(false).ok()?;
         c.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
         let buf = read_all(&mut c);
@@ -107,10 +116,31 @@ fn read_all(c: &mut TcpStream) -> Vec<u8> {
     buf
 }
 
+/// How one send went, best first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Outcome {
+    Sent,
+    /// The text went out but its confirmation didn't come back: it may have arrived.
+    Unconfirmed,
+    /// A device answered but doesn't show that code (or it expired).
+    WrongCode,
+    /// Couldn't connect, or the device went away before the text was sent.
+    Unreachable,
+    /// No device answered the search.
+    NoDevice,
+}
+
 /// "Send to a device" with a typed code: finds receivers on the LAN and sends `text` to the one that knows
-/// `code`. Blocks (a background thread) for up to a few seconds. `false`: no device on the LAN took it.
-pub fn send_typed(code: &str, text: &str) -> bool {
-    discover().into_iter().take(receive::MAX_RESPONDERS).any(|a| send_to(a, code, text))
+/// `code`. Blocks (a background thread) for up to a few seconds. Not `Sent`: the best outcome of those tried.
+pub fn send_typed(code: &str, text: &str) -> Outcome {
+    let mut best = Outcome::NoDevice;
+    for a in discover().into_iter().take(receive::MAX_RESPONDERS) {
+        match send_to(a, code, text) {
+            Outcome::Sent => return Outcome::Sent,
+            o => best = best.min(o),
+        }
+    }
+    best
 }
 
 /// The receivers that answered a broadcast probe, one per address.
@@ -120,10 +150,14 @@ pub fn discover() -> Vec<SocketAddr> {
         return Vec::new();
     }
     let mut to = vec![Ipv4Addr::BROADCAST];
-    if let Some((IpAddr::V4(ip), prefix)) = lan_ip() {
-        let mask = u32::MAX.checked_shl(32 - prefix as u32).unwrap_or(0);
-        to.push(Ipv4Addr::from(u32::from(ip) | !mask)); // Windows sends 255.255.255.255 out of one adapter only
+    // Windows sends 255.255.255.255 out of one adapter only: each LAN's own broadcast too
+    for (ip, prefix) in lan_ips() {
+        if let IpAddr::V4(ip) = ip {
+            let mask = u32::MAX.checked_shl(32 - prefix as u32).unwrap_or(0);
+            to.push(Ipv4Addr::from(u32::from(ip) | !mask));
+        }
     }
+    to.dedup();
     let mut found: Vec<SocketAddr> = Vec::new();
     let mut buf = [0u8; 64];
     let until = Instant::now() + Duration::from_millis(1500);
@@ -147,24 +181,33 @@ pub fn discover() -> Vec<SocketAddr> {
 }
 
 /// One exchange with one receiver (also the scanned-QR path, with the QR's address and code).
-pub fn send_to(addr: SocketAddr, code: &str, text: &str) -> bool {
-    let Some((mut s, first)) = Send::start(code, random::<SPAKE_RANDOM>()) else { return false };
-    let Some(reply) = exchange(addr, &first) else { return false };
-    let Some(second) = s.seal(&reply, text) else { return false };
-    exchange(addr, &second).is_some_and(|r| s.done(&r))
+pub fn send_to(addr: SocketAddr, code: &str, text: &str) -> Outcome {
+    let Some((mut s, first)) = Send::start(code, random::<SPAKE_RANDOM>()) else { return Outcome::WrongCode };
+    let Ok(Some(reply)) = exchange(addr, &first) else { return Outcome::Unreachable };
+    let Some(second) = s.seal(&reply, text) else { return Outcome::WrongCode };
+    // the text went out once the request is written: a lost reply is "may have arrived", not a failure
+    match exchange(addr, &second) {
+        Err(_) => Outcome::Unreachable,
+        Ok(None) => Outcome::Unconfirmed,
+        Ok(Some(r)) if s.done(&r) => Outcome::Sent,
+        Ok(Some(_)) => Outcome::WrongCode,
+    }
 }
 
-fn exchange(addr: SocketAddr, request: &[u8]) -> Option<Vec<u8>> {
-    let mut c = TcpStream::connect_timeout(&addr, Duration::from_secs(3)).ok()?;
-    c.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
-    c.write_all(request).ok()?;
-    Some(read_all(&mut c))
+/// The reply, or `None` when it didn't come back whole. `Err`: couldn't connect or write the request.
+fn exchange(addr: SocketAddr, request: &[u8]) -> std::io::Result<Option<Vec<u8>>> {
+    let mut c = TcpStream::connect_timeout(&addr, Duration::from_secs(3))?;
+    c.set_read_timeout(Some(Duration::from_secs(5)))?;
+    c.write_all(request)?;
+    let reply = read_all(&mut c);
+    Ok(receive::complete(&reply).then_some(reply))
 }
 
-/// This device's LAN address and its prefix length: the private IPv4 of an up adapter with a gateway that isn't
-/// Foxy's tunnel (while connected, the default route is the tunnel, whose address the phone can't reach).
+/// This device's LAN addresses and their prefix lengths: the private IPv4s of up adapters that aren't Foxy's tunnel
+/// (while connected, the default route is the tunnel, whose address the phone can't reach). Adapters with a gateway
+/// first: the QR shows the first, and a host-only one (Hyper-V, WSL) has none.
 #[cfg(windows)]
-fn lan_ip() -> Option<(IpAddr, u8)> {
+fn lan_ips() -> Vec<(IpAddr, u8)> {
     use windows::Win32::{
         NetworkManagement::IpHelper::{GAA_FLAG_INCLUDE_GATEWAYS, GetAdaptersAddresses, IP_ADAPTER_ADDRESSES_LH},
         NetworkManagement::Ndis::IfOperStatusUp,
@@ -174,21 +217,22 @@ fn lan_ip() -> Option<(IpAddr, u8)> {
     let mut buf = vec![0u8; len as usize];
     // SAFETY: buf/len describe a writable buffer.
     if unsafe { GetAdaptersAddresses(AF_INET.0 as u32, GAA_FLAG_INCLUDE_GATEWAYS, None, Some(buf.as_mut_ptr().cast()), &mut len) } != 0 {
-        return None;
+        return Vec::new();
     }
+    let mut found = Vec::new(); // (no gateway, ip, prefix)
     // SAFETY: a linked list inside buf, valid while buf lives.
     unsafe {
         let mut a = buf.as_ptr() as *const IP_ADAPTER_ADDRESSES_LH;
         while let Some(ad) = a.as_ref() {
             let name = ad.FriendlyName.to_string().unwrap_or_default().to_ascii_lowercase();
-            if ad.OperStatus == IfOperStatusUp && !ad.FirstGatewayAddress.is_null() && !name.starts_with("foxy") {
+            if ad.OperStatus == IfOperStatusUp && !name.starts_with("foxy") {
                 let mut u = ad.FirstUnicastAddress;
                 while let Some(ua) = u.as_ref() {
                     let sa = ua.Address.lpSockaddr;
                     if !sa.is_null() && (*sa).sa_family == AF_INET {
                         let ip = IpAddr::from((*(sa as *const SOCKADDR_IN)).sin_addr.S_un.S_addr.to_ne_bytes());
                         if receive::is_local(ip) && !ip.is_loopback() {
-                            return Some((ip, ua.OnLinkPrefixLength.min(32)));
+                            found.push((ad.FirstGatewayAddress.is_null(), ip, ua.OnLinkPrefixLength.min(32)));
                         }
                     }
                     u = ua.Next;
@@ -197,16 +241,38 @@ fn lan_ip() -> Option<(IpAddr, u8)> {
             a = ad.Next;
         }
     }
-    None
+    found.sort_by_key(|f| f.0); // stable: adapter order within each group
+    found.into_iter().map(|(_, ip, prefix)| (ip, prefix)).collect()
 }
 
-/// The route the OS would pick (a UDP connect sends nothing).
-// Limitation: on Linux, while a full tunnel is up this is the tunnel's address, and the prefix is assumed /24.
+/// This device's LAN addresses and their prefix lengths: the private IPv4s of up interfaces that aren't a tunnel
+/// (Foxy's `foxy*`, `tun*`, `wg*`), in the kernel's order.
 #[cfg(not(windows))]
-fn lan_ip() -> Option<(IpAddr, u8)> {
-    let s = UdpSocket::bind("0.0.0.0:0").ok()?;
-    s.connect("192.0.2.1:9").ok()?;
-    Some((s.local_addr().ok()?.ip(), 24)).filter(|(ip, _)| receive::is_local(*ip) && !ip.is_loopback())
+fn lan_ips() -> Vec<(IpAddr, u8)> {
+    let mut found = Vec::new();
+    let mut head: *mut libc::ifaddrs = std::ptr::null_mut();
+    // SAFETY: getifaddrs fills a list freed below; every pointer is checked before use.
+    unsafe {
+        if libc::getifaddrs(&mut head) != 0 {
+            return found;
+        }
+        let mut a = head;
+        while let Some(i) = a.as_ref() {
+            let name = std::ffi::CStr::from_ptr(i.ifa_name).to_string_lossy();
+            let up = i.ifa_flags & libc::IFF_UP as u32 != 0 && i.ifa_flags & libc::IFF_LOOPBACK as u32 == 0;
+            let tunnel = ["foxy", "tun", "wg"].iter().any(|p| name.starts_with(p));
+            if up && !tunnel && !i.ifa_addr.is_null() && (*i.ifa_addr).sa_family == libc::AF_INET as libc::sa_family_t && !i.ifa_netmask.is_null() {
+                let ip = Ipv4Addr::from(u32::from_be((*(i.ifa_addr as *const libc::sockaddr_in)).sin_addr.s_addr));
+                let mask = u32::from_be((*(i.ifa_netmask as *const libc::sockaddr_in)).sin_addr.s_addr);
+                if receive::is_local(IpAddr::V4(ip)) {
+                    found.push((IpAddr::V4(ip), mask.count_ones() as u8));
+                }
+            }
+            a = i.ifa_next;
+        }
+        libc::freeifaddrs(head);
+    }
+    found
 }
 
 #[cfg(test)]
@@ -224,7 +290,23 @@ mod tests {
         let stop = AtomicBool::new(false);
         let sender = std::thread::spawn(move || (send_to(addr, "1111 1111", "nope"), send_to(addr, &code, "https://sub.example/x")));
         assert_eq!(server.run(&stop).as_deref(), Some("https://sub.example/x"));
-        assert_eq!(sender.join().unwrap(), (false, true));
+        assert_eq!(sender.join().unwrap(), (Outcome::WrongCode, Outcome::Sent));
+    }
+
+    /// The listener is on 0.0.0.0, but a connection that arrived on an address that isn't a LAN one (here loopback,
+    /// which core would serve) is dropped unread.
+    #[test]
+    fn only_lan_addresses_are_served() {
+        let Ok(server) = ReceiveServer::start() else { return };
+        let port = server.port;
+        let code = server.shown.clone();
+        let stop = std::sync::Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        let rx = std::thread::spawn(move || server.run(&flag));
+        let loopback = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), port);
+        assert_eq!(send_to(loopback, &code, "https://sub.example/x"), Outcome::Unreachable);
+        stop.store(true, Ordering::Relaxed);
+        assert_eq!(rx.join().unwrap(), None);
     }
 
     /// Hardware check: a receiver with no window; prints its QR text, waits for one send (up to 5 min).
@@ -244,6 +326,6 @@ mod tests {
         let code = std::env::var("FOXY_TX_CODE").unwrap();
         let found = discover();
         eprintln!("found {found:?}");
-        assert!(send_typed(&code, "vless://11111111-2222-3333-4444-555555555555@203.0.113.7:443?security=tls&sni=example.com&type=tcp#From%20desktop"));
+        assert_eq!(Outcome::Sent, send_typed(&code, "vless://11111111-2222-3333-4444-555555555555@203.0.113.7:443?security=tls&sni=example.com&type=tcp#From%20desktop"));
     }
 }

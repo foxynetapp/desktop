@@ -20,8 +20,8 @@ use super::{
     theme::{self, Theme},
     widgets::{Icon, control, icon},
 };
-use crate::infrastructure::receive::{ReceiveServer, discover, send_typed};
-use foxy_core::share::receive::normalize;
+use crate::infrastructure::receive::{Outcome, ReceiveServer, discover, send_typed};
+use foxy_core::share::receive::{fits, normalize};
 
 pub struct RxState {
     /// (QR text, code under it, expiry in Unix ms); `None` = no LAN address.
@@ -43,7 +43,8 @@ pub enum TxStatus {
     Idle,
     Sending,
     Sent,
-    NotFound,
+    /// It didn't go: the message's string id.
+    NotFound(&'static str),
 }
 
 /// Add › Send to a device: receivers found so far (`None` = still looking) and the send's outcome.
@@ -136,7 +137,7 @@ impl Panel {
     }
 
     pub(super) fn on_tx_code_changed(&mut self, cx: &mut Context<Self>) {
-        if self.tx.status == TxStatus::NotFound {
+        if matches!(self.tx.status, TxStatus::NotFound(_)) {
             self.tx.status = TxStatus::Idle;
         }
         cx.notify();
@@ -145,15 +146,21 @@ impl Panel {
     fn tx_send(&mut self, cx: &mut Context<Self>) {
         let text = self.tx_text.read(cx).as_str().trim().to_string();
         let Some(code) = normalize(self.tx_code.read(cx).as_str()) else { return };
-        if text.is_empty() || self.tx.status == TxStatus::Sending {
+        if text.is_empty() || !fits(&text) || self.tx.status == TxStatus::Sending {
             return;
         }
         self.tx.status = TxStatus::Sending;
         self.tx.sending = Some(cx.spawn(async move |this, cx| {
-            let ok = cx.background_spawn(async move { send_typed(&code, &text) }).await;
+            let outcome = cx.background_spawn(async move { send_typed(&code, &text) }).await;
             this.update(cx, |this, cx| {
-                this.tx.status = if ok { TxStatus::Sent } else { TxStatus::NotFound };
-                if ok {
+                this.tx.status = match outcome {
+                    Outcome::Sent => TxStatus::Sent,
+                    Outcome::Unconfirmed => TxStatus::NotFound("ui-tx-unconfirmed"),
+                    Outcome::WrongCode => TxStatus::NotFound("ui-tx-not-found"),
+                    Outcome::Unreachable => TxStatus::NotFound("ui-tx-failed"),
+                    Outcome::NoDevice => TxStatus::NotFound("ui-tx-none"),
+                };
+                if outcome == Outcome::Sent {
                     this.tx.looking = None;
                 }
                 cx.notify();
@@ -247,8 +254,8 @@ impl Panel {
             .when(expired, |d| d.child(self.rx_button("rx-new", s.t("ui-rx-new-code"), true, cx)))
             .child(note("ui-rx-same-wifi").w_full())
             .child(note("ui-rx-confirm").w_full())
-            // the listener binds when the step opens, which is when Windows Firewall asks
-            .when(cfg!(windows), |d| d.child(note("ui-rx-firewall").w_full()))
+            // installed, the service's firewall rule lets the LAN in; portable has none until its first Connect
+            .when(cfg!(windows) && crate::infrastructure::paths::is_portable(), |d| d.child(note("ui-rx-firewall").w_full()))
             .into_any_element()
     }
 
@@ -272,10 +279,13 @@ impl Panel {
         }
         let code = self.tx_code.read(cx).as_str().to_string();
         let digits = code.chars().filter(|c| c.is_numeric()).count().min(8);
-        let ready = normalize(&code).is_some() && !self.tx_text.read(cx).as_str().trim().is_empty();
-        let not_found = tx.status == TxStatus::NotFound;
+        let what = self.tx_text.read(cx).as_str().trim().to_string();
+        let too_long = !fits(&what);
+        let ready = normalize(&code).is_some() && !what.is_empty() && !too_long;
+        let not_found = matches!(tx.status, TxStatus::NotFound(_)) || too_long;
         let (find, dot) = match (tx.status, tx.found) {
-            (TxStatus::NotFound, _) => (s.t("ui-tx-not-found"), t.err),
+            _ if too_long => (s.t("ui-tx-too-long"), t.err),
+            (TxStatus::NotFound(why), _) => (s.t(why), t.err),
             (TxStatus::Sending, _) => (s.t("ui-tx-sending"), t.muted),
             (_, None) => (s.t("ui-tx-searching"), t.muted),
             (_, Some(0)) => (s.t("ui-tx-none"), t.muted),

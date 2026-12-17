@@ -8,6 +8,8 @@ Foxy is a VPN client. To connect, it needs these parts of Windows, so Setup inst
 
 - While connected: routes, DNS settings and a Windows Firewall rule for the tunnel.
 
+- A Windows Firewall rule, "Foxy (receive)", that lets devices on your local network reach Foxy while "Receive from another device" is open. Other incoming rules for foxy.exe are replaced by it.
+
 - When the kill switch is on: Windows Filtering Platform rules that block traffic outside the VPN. They stay in place if Foxy stops unexpectedly, until you disconnect or uninstall Foxy.
 
 - Optionally, foxyctl (the command-line tool) on the system PATH, and a desktop shortcut.
