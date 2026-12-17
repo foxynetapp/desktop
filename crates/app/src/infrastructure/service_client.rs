@@ -22,6 +22,8 @@ pub struct ServiceClient {
 pub enum PortableError {
     /// The elevation prompt (UAC, polkit) was declined.
     Declined,
+    /// Linux: no polkit agent runs (common on i3, sway and other bare window managers), so no prompt could open.
+    NoAgent,
     /// The bundled service didn't start or answer.
     Failed,
     /// An installed Foxy is connected.
@@ -32,6 +34,7 @@ impl PortableError {
     pub fn id(self) -> &'static str {
         match self {
             PortableError::Declined => "ui-portable-declined",
+            PortableError::NoAgent => "ui-portable-no-agent",
             PortableError::Failed => "ui-portable-failed",
             PortableError::InstalledBusy => "ui-portable-installed-busy",
         }
@@ -42,6 +45,7 @@ impl std::fmt::Display for PortableError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
             PortableError::Declined => "Foxy needs administrator permission to connect. The permission prompt was declined.",
+            PortableError::NoAgent => "Foxy needs administrator permission to connect, but no permission prompt can open: no polkit agent is running. Start one (for example lxqt-policykit or polkit-gnome) and connect again, or install the Foxy package instead.",
             PortableError::Failed => "Foxy's service did not start. Check that the portable folder is complete and on a local drive, then try again.",
             PortableError::InstalledBusy => "The installed Foxy is connected. Disconnect it first.",
         })
@@ -464,11 +468,13 @@ mod os {
             eprintln!("start the portable service: {e}");
             PortableError::Failed
         })?;
-        // pkexec exits 126 when the prompt was dismissed, 127 when it couldn't ask
+        // pkexec exits 126 when the prompt was dismissed, 127 when it couldn't ask (no polkit agent)
         std::thread::sleep(std::time::Duration::from_millis(300));
         if let Ok(Some(st)) = child.try_wait() {
+            eprintln!("pkexec exited at once: {st}");
             return Err(match st.code() {
                 Some(126) => PortableError::Declined,
+                Some(127) => PortableError::NoAgent,
                 _ => PortableError::Failed,
             }
             .into());
@@ -547,7 +553,7 @@ mod tests {
     #[test]
     fn portable_strings_exist() {
         let s = crate::application::strings::Strings::load("fa");
-        for e in [PortableError::Declined, PortableError::Failed, PortableError::InstalledBusy] {
+        for e in [PortableError::Declined, PortableError::NoAgent, PortableError::Failed, PortableError::InstalledBusy] {
             assert_ne!(s.t(e.id()), e.id());
         }
     }
