@@ -76,6 +76,20 @@ impl LogFile {
         }
         self.len = 0;
     }
+
+    /// Empties the current file and deletes the rotated ones (Clear in the log viewer).
+    pub fn clear(&mut self) -> std::io::Result<()> {
+        self.file = None;
+        self.len = 0;
+        let mut r = File::create(self.path(0)).map(drop);
+        for n in 1..FILES {
+            match std::fs::remove_file(self.path(n)) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound && r.is_ok() => r = Err(e),
+                _ => {}
+            }
+        }
+        r
+    }
 }
 
 /// The logs folder: `foxy.log` with every line tagged, and one file per component.
@@ -102,6 +116,19 @@ impl LogDir {
         if let Some(f) = self.parts.get_mut(&c) {
             f.append(&format!("{} {text}", stamp(ms)));
         }
+    }
+
+    /// Clears every file (`foxy.log` and each component's); the first failure is returned, the rest still run.
+    pub fn clear(&mut self) -> std::io::Result<()> {
+        let mut r = Ok(());
+        for f in std::iter::once(&mut self.all).chain(self.parts.values_mut()) {
+            if let Err(e) = f.clear()
+                && r.is_ok()
+            {
+                r = Err(e);
+            }
+        }
+        r
     }
 
     /// Settings › Keep logs: deletes rotated files older than a day or a week, or (Session) from before
@@ -157,6 +184,25 @@ mod tests {
         b.all = LogFile::new(&dir, "big");
         b.prune(KeepLogs::Session, SystemTime::now() + Duration::from_secs(60));
         assert!(f.path(0).exists() && !f.path(1).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn clear_empties_every_file_and_writing_goes_on() {
+        let dir = std::env::temp_dir().join(format!("foxy-logclear-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut logs = LogDir::new(&dir);
+        logs.write(Component::Xray, "before");
+        let rotated = logs.all.path(2);
+        std::fs::write(&rotated, "old\n").unwrap();
+        logs.clear().unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("foxy.log")).unwrap(), "");
+        assert_eq!(std::fs::read_to_string(dir.join("xray.log")).unwrap(), "");
+        assert!(!rotated.exists());
+        logs.write(Component::Xray, "after");
+        let all = std::fs::read_to_string(dir.join("foxy.log")).unwrap();
+        assert!(all.ends_with("[xray] after\n") && !all.contains("before") && all.lines().count() == 1, "{all}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

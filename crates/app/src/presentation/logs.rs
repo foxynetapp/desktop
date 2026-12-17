@@ -1,6 +1,7 @@
 //! The live log sheet (opened by the "Details & logs" buttons) and the log
 //! export. Lines come from `ports::Logs` (the service's log, a fixture in the fixtures build), polled once a second
-//! while the sheet is open; the level filter, pause, auto-scroll, clear and Ctrl+C copy are the viewer's.
+//! while the sheet is open; the level filter, pause, auto-scroll and Ctrl+C copy are the viewer's. Clear deletes the
+//! log itself (`Logs::clear`), so reopening the sheet or exporting starts from there too.
 
 use std::{collections::VecDeque, time::Duration};
 
@@ -341,7 +342,7 @@ impl Panel {
                 if let Some(after) = after {
                     let lg = logs.clone();
                     let r = cx.background_spawn(async move { lg.fetch(after) }).await;
-                    if this.update(cx, |this, cx| this.log_take(r, cx)).is_err() {
+                    if this.update(cx, |this, cx| this.log_take(after, r, cx)).is_err() {
                         break;
                     }
                 }
@@ -353,14 +354,18 @@ impl Panel {
         }
     }
 
-    fn log_take(&mut self, r: anyhow::Result<(Vec<foxy_ipc::LogLine>, u64)>, cx: &mut Context<Self>) {
+    /// A fetch from `after`; dropped when the cursor moved meanwhile (Clear while it was on its way).
+    fn log_take(&mut self, after: u64, r: anyhow::Result<(Vec<foxy_ipc::LogLine>, u64)>, cx: &mut Context<Self>) {
         let fail = self.s.t("ui-log-fail");
-        let Some(l) = self.logs.as_mut() else { return };
+        let Some(l) = self.logs.as_mut().filter(|l| l.cursor == after) else { return };
         match r {
             Ok((lines, next)) => {
                 // backlog from before the sheet opened has no arrival time; live lines get now
                 let now = if l.cursor == u64::MAX { String::new() } else { crate::infrastructure::os::local_hms() };
-                l.error = None;
+                // a read error is over; a failed Clear stays on screen
+                if l.error.as_ref().is_some_and(|e| e.starts_with(&fail)) {
+                    l.error = None;
+                }
                 l.cursor = next;
                 l.cleared &= lines.is_empty();
                 for x in lines {
@@ -394,6 +399,29 @@ impl Panel {
             Err(e) => l.error = Some(format!("{fail} {e:#}")),
         }
         cx.notify();
+    }
+
+    /// Clear: deletes the log (every file), then empties the viewer, which goes on from the new log's start.
+    fn clear_logs(&mut self, cx: &mut Context<Self>) {
+        let Some(logs) = self.ports.logs.clone() else { return };
+        cx.spawn(async move |this, cx| {
+            let r = cx.background_spawn(async move { logs.clear() }).await;
+            let _ = this.update(cx, |this, cx| {
+                let fail = r.as_ref().err().map(|e| this.s.t_with("ui-log-clear-fail", &[("error", &format!("{e:#}"))]));
+                this.log_update(cx, |l| match fail {
+                    Some(f) => l.error = Some(f),
+                    None => {
+                        l.first_id += l.lines.len() as u64;
+                        l.lines.clear();
+                        l.cursor = 0;
+                        l.cleared = true;
+                        l.sel = None;
+                        l.error = None;
+                    }
+                })
+            });
+        })
+        .detach();
     }
 
     /// The lines the filter shows, with their ids.
@@ -699,14 +727,7 @@ impl Panel {
                     .child(icon(Icon::ChevronDown, 12., t.fg2))
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_popup(Popup::LogLevel, window, cx))),
             )
-            .child(tool("log-clear", s.t("ui-log-clear")).child(icon(Icon::Trash, 15., t.fg2)).on_click(cx.listener(|this, _, _, cx| {
-                this.log_update(cx, |l| {
-                    l.first_id += l.lines.len() as u64;
-                    l.lines.clear();
-                    l.cleared = true;
-                    l.sel = None;
-                })
-            })))
+            .child(tool("log-clear", s.t("ui-log-clear")).child(icon(Icon::Trash, 15., t.fg2)).on_click(cx.listener(|this, _, _, cx| this.clear_logs(cx))))
             .child(
                 tool("log-pause", s.t("ui-log-pause"))
                     .aria_toggled(toggled(paused))

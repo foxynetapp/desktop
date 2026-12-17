@@ -343,8 +343,10 @@ pub trait SpeedTest: Send + Sync {
 /// The live log and its export (foxy-service's log: our lines and the engines').
 pub trait Logs: Send + Sync {
     /// Lines after `after` (`u64::MAX` for the latest ~64 KB) and the cursor for the next call. Poll about once a
-    /// second while the viewer is open; level filter, pause, follow and clear are the viewer's. Already redacted.
+    /// second while the viewer is open; level filter, pause and follow are the viewer's. Already redacted.
     fn fetch(&self, after: u64) -> Result<(Vec<foxy_ipc::LogLine>, u64)>;
+    /// Clear in the viewer: deletes the log itself (every file), so the viewer and export start over from here.
+    fn clear(&self) -> Result<()>;
     /// Writes the whole log to `path` (a file the user picked), with a short header. Secrets are always redacted;
     /// each of `hide_hosts` (server host names and addresses, from the catalog; on by default in the UI) becomes
     /// `<host>`. Addresses a name resolved to at runtime aren't known here and stay visible.

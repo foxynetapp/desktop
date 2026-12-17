@@ -174,6 +174,15 @@ impl crate::pipe::Handler for Session {
                 crate::logs::from_client(source, &lines);
                 return ServiceEvent::Logged;
             }
+            ServiceRequest::ClearLogs => {
+                return match crate::logs::clear() {
+                    Ok(()) => ServiceEvent::Logged,
+                    Err(e) => {
+                        crate::logs::write(foxy_core::logs::Component::Service, &format!("clearing the logs failed: {e}"));
+                        ServiceEvent::Rejected(format!("{e}"))
+                    }
+                };
+            }
             ServiceRequest::HasAsset { sha256 } => {
                 return match plan::has_asset(&self.asset_dir, &sha256) {
                     Ok(have) => ServiceEvent::Asset { have },
