@@ -94,9 +94,8 @@ fixtures build.
 - **Microsoft Store package:** `packaging/make-msix.ps1 -Name <Identity Name> -Publisher <CN=…>
   -PublisherDisplayName <name>` (needs the Windows SDK's `makeappx.exe`) makes `foxy-<version>-win-x64.msix` from
   `packaging/windows/AppxManifest.xml`, unsigned (the Store signs it), and the `.msixupload` Partner Center takes.
-  The three values come from the app's reservation in Partner Center (Product identity). The release workflow reads
-  them from the repository variables `MSIX_IDENTITY_NAME`, `MSIX_PUBLISHER` and `MSIX_PUBLISHER_DISPLAY_NAME`, and
-  skips the package with a notice while any is unset.
+  The three values come from the app's reservation in Partner Center (Product identity). The release workflow
+  doesn't build it: the Store package goes to Partner Center, not to the GitHub release.
   - The service is a packaged service (`FoxyService`, LocalSystem, Windows 10 2004 or later). The manifest asks for
     the restricted capabilities `runFullTrust`, `packagedServices`, `localSystemServices` and `unvirtualizedResources`
     (the system proxy writes the user's real Internet Settings). The Store submission must justify each one.
@@ -158,10 +157,11 @@ For testing, the `test-source` feature with `FOXY_UPDATE_SOURCE=<base URL>` at b
   - the nftables test as root;
   - the engine library build on both OSes, plus its Go tests.
 - `.github/workflows/release.yml` runs on `v*` tags. It builds against core at `CORE_REF`, checks that the tag
-  matches `version` in `Cargo.toml`, and publishes the Windows setup program and zip, the MSIX package (when its
-  variables are set), the `.deb`, the `.rpm`, the
+  matches `version` in `Cargo.toml`, and publishes the Windows setup program and zip, the `.deb`, the `.rpm`, the
   AppImage, the PKGBUILD pinned to that `.deb`, `SHA256SUMS` and, with the `FOXY_UPDATE_KEY` secret,
-  `SHA256SUMS.minisig` as a GitHub release. Inno Setup is downloaded at a pinned version and checked against its
+  `SHA256SUMS.minisig` as a GitHub release. Each file gets a readable label on the release page ("Foxy 1.2.0 –
+  Windows installer (x64)"); the file names, which the updater, the checksums and the download URLs use, don't
+  change. Inno Setup is downloaded at a pinned version and checked against its
   SHA-256.
 
 ## Licence notices

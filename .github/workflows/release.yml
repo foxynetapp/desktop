@@ -85,22 +85,6 @@ jobs:
           Start-Process -Wait -FilePath $is -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$env:RUNNER_TEMP\inno"
           ./packaging/make-setup.ps1 -Out dist -Iscc "$env:RUNNER_TEMP\inno\ISCC.exe"
 
-      - name: Microsoft Store package
-        if: runner.os == 'Windows'
-        shell: pwsh
-        working-directory: desktop
-        # the identity of the app's Partner Center reservation (repository variables)
-        env:
-          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
-          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
-          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
-        run: |
-          if (-not ($env:MSIX_IDENTITY_NAME -and $env:MSIX_PUBLISHER -and $env:MSIX_PUBLISHER_DISPLAY_NAME)) {
-            "::notice::MSIX_IDENTITY_NAME, MSIX_PUBLISHER or MSIX_PUBLISHER_DISPLAY_NAME is not set: no Microsoft Store package"
-            exit 0
-          }
-          ./packaging/make-msix.ps1 -Out dist -Name $env:MSIX_IDENTITY_NAME -Publisher $env:MSIX_PUBLISHER -PublisherDisplayName $env:MSIX_PUBLISHER_DISPLAY_NAME
-
       - name: Linux .deb, .rpm, PKGBUILD and AppImage
         if: runner.os == 'Linux'
         working-directory: desktop
@@ -151,4 +135,21 @@ jobs:
           fi
           ls -l
           pre=""; [[ "$GITHUB_REF_NAME" == *-* ]] && pre="--prerelease"
-          gh release create "$GITHUB_REF_NAME" * --repo "$GITHUB_REPOSITORY" --title "Foxy $GITHUB_REF_NAME" --generate-notes $pre
+          # what the release page shows; file names stay as they are (the updater, checksums and URLs use them)
+          v=${GITHUB_REF_NAME#v}
+          label() {
+            case "$1" in
+              foxy-setup-*.exe) echo "Foxy $v – Windows installer (x64)" ;;
+              foxy-portable-*.zip) echo "Foxy $v – Windows portable zip (x64)" ;;
+              foxy_*.deb) echo "Foxy $v – Linux .deb (Debian/Ubuntu)" ;;
+              foxy-*.rpm) echo "Foxy $v – Linux .rpm (Fedora)" ;;
+              Foxy-*.AppImage) echo "Foxy $v – Linux AppImage (any distro)" ;;
+              PKGBUILD) echo "Foxy $v – Arch Linux PKGBUILD (AUR)" ;;
+              foxy.install) echo "Foxy $v – Arch Linux install hook (for the PKGBUILD)" ;;
+              SHA256SUMS) echo "Foxy $v – SHA-256 checksums (all files)" ;;
+              SHA256SUMS.minisig) echo "Foxy $v – Checksums signature (minisign)" ;;
+              *.sha256) l=$(label "${1%.sha256}") && [ -n "$l" ] && echo "$l – SHA-256" ;;
+            esac
+          }
+          files=(); for f in *; do l=$(label "$f") || true; files+=("$f${l:+#$l}"); done
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" --title "Foxy $GITHUB_REF_NAME" --generate-notes $pre
