@@ -672,6 +672,10 @@ impl Catalog for Fixture {
         if std::env::var("FOXY_EDITOR_TEST").is_ok_and(|v| v == "ok") {
             return Ok(DraftTest::Passed { ms: 58, method: foxy_core::module::LatencyMethod::RealDelay });
         }
+        // a system VPN (SSTP, IKEv2…) only gets a TCP connect: the long "TCP only" status line
+        if std::env::var("FOXY_EDITOR_TEST").is_ok_and(|v| v == "tcp") {
+            return Ok(DraftTest::Passed { ms: 58, method: foxy_core::module::LatencyMethod::TcpConnect });
+        }
         let f = block_on(self.core.draft_failure(protocol, data, Some(true)))?;
         Ok(DraftTest::Failed { message: f.message.into(), section: f.section.map(Into::into) })
     }

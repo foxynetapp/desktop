@@ -2139,14 +2139,26 @@ impl Panel {
             )
             .child(div().id("ed-status").role(Role::Status).flex_1().min_w_0().flex().justify_center().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).children(status.map(|(text, color, link)| {
                 if link {
-                    control("ed-issues", Role::Link, text.clone(), t).min_h(px(36.)).px(px(6.)).flex().items_center().text_color(color).underline().child(text).on_click(cx.listener(|this, _, window, cx| this.ed_jump_issue(window, cx))).into_any_element()
+                    control("ed-issues", Role::Link, text.clone(), t).min_w_0().min_h(px(36.)).px(px(6.)).flex().items_center().text_color(color).underline().child(div().truncate().child(text)).on_click(cx.listener(|this, _, window, cx| this.ed_jump_issue(window, cx))).into_any_element()
                 } else {
                     let mark = match &e.test {
                         Test::Done(DraftTest::Passed { .. }) if e.error.is_none() => Some(Icon::Check),
                         Test::Done(DraftTest::Failed { .. }) if e.error.is_none() => Some(Icon::Close),
                         _ => None,
                     };
-                    div().flex().items_center().gap(px(4.)).text_color(color).children(mark.map(|m| icon(m, 14., color))).child(div().truncate().child(text)).into_any_element()
+                    // min_w_0 lets a long result (a TCP-only test, a raw error) ellipsize instead of spilling over the buttons
+                    div()
+                        .id("ed-status-text")
+                        .min_w_0()
+                        .overflow_hidden()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .text_color(color)
+                        .children(mark.map(|m| div().flex_none().child(icon(m, 14., color))))
+                        .child(div().truncate().child(text.clone()))
+                        .tooltip(super::widgets::tip(text, t))
+                        .into_any_element()
                 }
             })))
             .child(
