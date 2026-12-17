@@ -39,8 +39,8 @@ Core picks the engine for each server.
 
 Releases are on the [releases page](https://github.com/foxynetapp/desktop/releases):
 
-- **Windows:** the setup program (`foxy-setup-<version>-win-x64.exe`), which installs Foxy and its Windows service
-  for all users; or the portable zip: unpack it anywhere and run `foxy.exe`. The portable version's first Connect of
+- **Windows:** the Windows installer (`foxy-setup-<version>-win-x64.exe`), which installs Foxy and its Windows service
+  for all users; or the Windows portable zip: unpack it anywhere and run `foxy.exe`. The portable version's first Connect of
   each run asks for administrator permission.
 - **Linux:** a `.deb` (Debian, Ubuntu), an `.rpm` (Fedora) and the AUR
   package `foxy-bin` (Arch), which install and start the `foxy-service` systemd unit; or an AppImage, which asks for root through
