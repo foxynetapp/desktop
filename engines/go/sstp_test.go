@@ -23,9 +23,13 @@ import (
 )
 
 func testCert(t *testing.T) (tls.Certificate, *x509.CertPool) {
+	return testCertUntil(t, time.Now().Add(time.Hour))
+}
+
+func testCertUntil(t *testing.T, notAfter time.Time) (tls.Certificate, *x509.CertPool) {
 	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "vpn.test"}, DNSNames: []string{"vpn.test"},
-		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
+		NotBefore: notAfter.Add(-2 * time.Hour), NotAfter: notAfter}
 	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
 	if err != nil {
 		t.Fatal(err)
@@ -228,15 +232,30 @@ func TestSSTPWrongPassword(t *testing.T) {
 	}
 }
 
-func TestSSTPRejectsUntrustedCert(t *testing.T) {
-	cert, _ := testCert(t) // not in the roots
-	cl, sv := net.Pipe()
-	srv := tls.Server(sv, &tls.Config{Certificates: []tls.Certificate{cert}})
-	go srv.Handshake()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	_, _, err := dialSSTP(ctx, func(context.Context) (net.Conn, error) { return cl, nil }, "vpn.test", "a", "b", "mschapv2")
-	if err == nil || !strings.Contains(err.Error(), "TLS") {
-		t.Fatalf("err %v", err)
+// Every certificate the client refuses is reported as a certificate failure, whatever the reason.
+func TestSSTPNamesEveryRefusedCert(t *testing.T) {
+	for _, c := range []struct {
+		name, host string
+		notAfter   time.Time
+		trusted    bool
+	}{
+		{"untrusted", "vpn.test", time.Now().Add(time.Hour), false},
+		{"expired", "vpn.test", time.Now().Add(-time.Hour), true},
+		{"other host", "other.test", time.Now().Add(time.Hour), true},
+	} {
+		cert, pool := testCertUntil(t, c.notAfter)
+		if c.trusted {
+			sstpRoots = pool
+		}
+		cl, sv := net.Pipe()
+		srv := tls.Server(sv, &tls.Config{Certificates: []tls.Certificate{cert}})
+		go srv.Handshake()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_, _, err := dialSSTP(ctx, func(context.Context) (net.Conn, error) { return cl, nil }, c.host, "a", "b", "mschapv2")
+		cancel()
+		sstpRoots = nil
+		if err == nil || !strings.HasPrefix(err.Error(), "server certificate: ") {
+			t.Errorf("%s: %v", c.name, err)
+		}
 	}
 }

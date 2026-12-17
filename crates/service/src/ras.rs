@@ -16,8 +16,15 @@ use foxy_core::{
     session::FailKind,
 };
 use windows::{
-    Win32::NetworkManagement::Rras::*,
-    core::HSTRING,
+    Win32::{
+        Foundation::{
+            CERT_E_CHAINING, CERT_E_CN_NO_MATCH, CERT_E_EXPIRED, CERT_E_INVALID_NAME, CERT_E_REVOKED, CERT_E_UNTRUSTEDROOT,
+            CERT_E_UNTRUSTEDTESTROOT, CERT_E_VALIDITYPERIODNESTING, CERT_E_WRONG_USAGE, CRYPT_E_NO_REVOCATION_CHECK,
+            CRYPT_E_REVOCATION_OFFLINE, CRYPT_E_REVOKED, TRUST_E_CERT_SIGNATURE,
+        },
+        NetworkManagement::Rras::*,
+    },
+    core::{HRESULT, HSTRING},
 };
 
 use crate::routes;
@@ -49,15 +56,43 @@ fn fill<const N: usize>(dst: &mut [u16; N], s: &str) -> Result<()> {
     Ok(())
 }
 
+/// The certificate checks SSTP's TLS reports through RAS as HRESULTs, by name.
+const CERT_ERRORS: [(HRESULT, &str); 13] = [
+    (CERT_E_EXPIRED, "CERT_E_EXPIRED"),
+    (CERT_E_VALIDITYPERIODNESTING, "CERT_E_VALIDITYPERIODNESTING"),
+    (CERT_E_UNTRUSTEDROOT, "CERT_E_UNTRUSTEDROOT"),
+    (CERT_E_UNTRUSTEDTESTROOT, "CERT_E_UNTRUSTEDTESTROOT"),
+    (CERT_E_CHAINING, "CERT_E_CHAINING"),
+    (CERT_E_CN_NO_MATCH, "CERT_E_CN_NO_MATCH"),
+    (CERT_E_INVALID_NAME, "CERT_E_INVALID_NAME"),
+    (CERT_E_WRONG_USAGE, "CERT_E_WRONG_USAGE"),
+    (CERT_E_REVOKED, "CERT_E_REVOKED"),
+    (CRYPT_E_REVOKED, "CRYPT_E_REVOKED"),
+    (CRYPT_E_REVOCATION_OFFLINE, "CRYPT_E_REVOCATION_OFFLINE"),
+    (CRYPT_E_NO_REVOCATION_CHECK, "CRYPT_E_NO_REVOCATION_CHECK"),
+    (TRUST_E_CERT_SIGNATURE, "TRUST_E_CERT_SIGNATURE"),
+];
+
+fn cert_error(code: u32) -> Option<&'static str> {
+    CERT_ERRORS.iter().find(|(h, _)| h.0 as u32 == code).map(|(_, name)| *name)
+}
+
 fn ras_err(code: u32) -> anyhow::Error {
     let mut buf = [0u16; 512];
     // SAFETY: buf is writable for its length.
-    let text = if unsafe { RasGetErrorStringW(code, &mut buf) } == 0 {
+    let mut text = if unsafe { RasGetErrorStringW(code, &mut buf) } == 0 {
         String::from_utf16_lossy(&buf[..buf.iter().position(|&c| c == 0).unwrap_or(0)])
     } else {
         String::new()
     };
-    anyhow!("RAS error {code}: {}", text.trim())
+    if code < 0x8000_0000 {
+        return anyhow!("RAS error {code}: {}", text.trim());
+    }
+    // an HRESULT (SSTP's TLS check): RAS has no text for it, the system does
+    if text.trim().is_empty() {
+        text = HRESULT(code as i32).message();
+    }
+    anyhow!("RAS error {code:#010X} {}: {}", cert_error(code).unwrap_or("HRESULT"), text.trim())
 }
 
 fn check(code: u32) -> Result<()> {
@@ -370,6 +405,7 @@ fn fail_kind(code: u32) -> FailKind {
     match code {
         // 691 bad credentials, 703/734 PPP auth, 812 policy, 13801/13806 IKE certificates, 789/835 IPsec
         691 | 703 | 734 | 812 | 789 | 835 | 13801 | 13806 => FailKind::EngineStart,
+        _ if cert_error(code).is_some() => FailKind::ServerCertificate,
         _ => FailKind::Unreachable,
     }
 }
@@ -403,6 +439,19 @@ mod tests {
         let mut ike_psk = profile(Kind::Ikev2);
         ike_psk.ikev2_auth = Ikev2Auth::Psk;
         assert!(entry(&ike_psk, true).is_err());
+    }
+
+    #[test]
+    fn every_certificate_error_is_named_and_no_other_error_is_one() {
+        for (h, name) in CERT_ERRORS {
+            let code = h.0 as u32;
+            assert_eq!(fail_kind(code), FailKind::ServerCertificate, "{name}");
+            assert!(format!("{:#}", ras_err(code)).contains(name), "{name}");
+        }
+        for code in [691, 703, 800, 13801] {
+            assert_ne!(fail_kind(code), FailKind::ServerCertificate, "{code}");
+            assert!(format!("{:#}", ras_err(code)).starts_with(&format!("RAS error {code}: ")), "{code}");
+        }
     }
 
     /// The real RAS calls against a throwaway phonebook in the temp folder: no admin, no dial, nothing global.
