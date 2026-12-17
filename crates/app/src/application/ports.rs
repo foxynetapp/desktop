@@ -106,6 +106,14 @@ pub trait Catalog: Send + Sync {
         None
     }
 
+    /// Tells core the session's state (it tracks the connected server and the recent list).
+    fn report_session(&self, _event: &foxy_ipc::SessionEvent) {}
+
+    /// The servers last connected to, newest first.
+    fn recent(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// The QR scanner's last camera (by name), kept between launches.
     fn last_camera(&self) -> Option<String> {
         None

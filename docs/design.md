@@ -16,7 +16,8 @@ caught where it is made and explained in words.
 
 The window is a fixed 400×800 panel: a narrow column, so the app works the same everywhere and fits beside other
 windows. Anything that doesn't fit the main screen opens as a sheet over it (servers, add, editor, settings, logs,
-share, speed test), never a second window. Closing the window hides it to the tray; Quit is in the tray menu.
+share, speed test), never a second window. Closing the window hides it to the tray. The tray menu (core's `tray` module) has the session's server and main
+action, servers by group with Recent, Add from clipboard, speed test, logs, settings, Show/Hide and Quit.
 
 ## Liquid glass
 

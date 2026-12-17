@@ -777,6 +777,14 @@ impl Catalog for CoreClient {
         }
     }
 
+    fn report_session(&self, event: &foxy_ipc::SessionEvent) {
+        block_on(self.core.report_session(event.clone()));
+    }
+
+    fn recent(&self) -> Vec<String> {
+        block_on(self.core.recent()).unwrap_or_default().into_iter().map(|s| s.0.to_string()).collect()
+    }
+
     fn last_camera(&self) -> Option<String> {
         block_on(self.core.last_camera()).ok()?
     }

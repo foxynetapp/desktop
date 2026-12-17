@@ -135,9 +135,11 @@ fn main() {
                 if let Some(r) = &update_result {
                     p.update_result(r, window, cx);
                 }
+                // the window is being updated in its close callback (handle.update fails there): the panel's entity
+                let panel = cx.entity();
                 window.on_window_should_close(cx, move |window, cx| {
                     window.set_visible(false);
-                    handle.update(cx, |p, window, cx| p.set_visible(false, window, cx)).ok();
+                    panel.update(cx, |p, cx| p.set_visible(false, window, cx));
                     false
                 })
             })
@@ -166,34 +168,65 @@ fn main() {
         }
         match infrastructure::tray::create() {
             Ok((tray, mut rx)) => {
+                use infrastructure::tray::TrayCommand;
+                use foxy_core::tray::TrayAction;
+                let tray = std::rc::Rc::new(std::cell::RefCell::new(tray));
+                // the menu follows the panel's state: rebuilt when what it shows changes, never on a timer
+                if let Ok(panel) = handle.entity(cx) {
+                    let m = panel.read(cx).tray_menu();
+                    tray.borrow_mut().apply(&m);
+                    let t = tray.clone();
+                    cx.observe(&panel, move |p, cx| {
+                        let m = p.read(cx).tray_menu();
+                        t.borrow_mut().apply(&m);
+                    })
+                    .detach();
+                }
                 cx.spawn(async move |cx| {
-                    let _tray = tray;
-                    let mut shown = !background;
                     while let Some(cmd) = futures::StreamExt::next(&mut rx).await {
-                        use infrastructure::tray::TrayCommand;
-                        let show = match cmd {
-                            TrayCommand::Quit => {
-                                cx.update(|cx| cx.quit());
-                                break;
+                        let action = match cmd {
+                            #[cfg(all(feature = "fixtures", windows))]
+                            TrayCommand::Toggle if std::env::var_os("FOXY_TRAY_POPUP").is_some() => {
+                                let menu = tray.borrow().native();
+                                if let Some(m) = menu {
+                                    infrastructure::tray::popup(&m);
+                                }
+                                continue;
                             }
-                            TrayCommand::Show => true,
-                            TrayCommand::Toggle => !shown,
+                            TrayCommand::Toggle => TrayAction::ToggleWindow,
+                            TrayCommand::Show => {
+                                handle.update(cx, |p, window, cx| show(p, true, window, cx)).ok();
+                                continue;
+                            }
+                            TrayCommand::Action(a) => a,
                         };
-                        shown = show;
+                        // the open-panel items show it first
+                        let opens = !matches!(
+                            action,
+                            TrayAction::Connect(_) | TrayAction::Disconnect | TrayAction::UpdateSubscription(_) | TrayAction::LogsFolder | TrayAction::Quit { .. }
+                        );
                         handle
                             .update(cx, |p, window, cx| {
-                                window.set_visible(show);
-                                if show {
-                                    window.activate();
+                                if action == TrayAction::ToggleWindow {
+                                    // the panel's own state: closing the window with X hides it too
+                                    let shown = p.is_visible();
+                                    eprintln!("tray: {}", if shown { "hide" } else { "show" });
+                                    show(p, !shown, window, cx);
+                                    return;
                                 }
-                                p.set_visible(show, window, cx);
-                                // a second launch with a link: its preview (never an import)
-                                if show && let Some(l) = infrastructure::instance::take_link() {
-                                    p.open_link(&l, cx);
+                                if opens {
+                                    show(p, true, window, cx);
                                 }
-
+                                p.tray_action(action, window, cx);
                             })
                             .ok();
+                        // a click toggles a check item's own mark: put the menu back as the state says
+                        if let Ok(panel) = handle.entity(cx) {
+                            let m = cx.update(|cx| panel.read(cx).tray_menu());
+                            let mut t = tray.borrow_mut();
+                            t.reset();
+                            t.apply(&m);
+                        }
                     }
                 })
                 .detach();
@@ -204,4 +237,17 @@ fn main() {
             cx.activate(true);
         }
     });
+}
+
+/// Shows or hides the panel window (the tray's Show/Hide and left click, a second launch).
+fn show(p: &mut Panel, show: bool, window: &mut gpui::Window, cx: &mut gpui::Context<Panel>) {
+    window.set_visible(show);
+    if show {
+        window.activate();
+    }
+    p.set_visible(show, window, cx);
+    // a second launch with a link: its preview (never an import)
+    if show && let Some(l) = infrastructure::instance::take_link() {
+        p.open_link(&l, cx);
+    }
 }

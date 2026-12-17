@@ -22,6 +22,8 @@ pub struct Store {
     /// copy saved while connected is selected without moving the tunnel.
     pub live: Option<String>,
     pub conn: Conn,
+    /// Servers last connected to, newest first (core's recent list): the tray's Recent.
+    pub recent: Vec<String>,
     pub tunnel_if: Option<String>,
     pub stats: Stats,
     pub net: NetInfo,

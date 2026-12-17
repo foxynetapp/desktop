@@ -203,7 +203,7 @@ pub struct Panel {
     /// Server-sheet rows: focus handles and the list's scroll, so a row reached with Tab (or focused by
     /// a screen reader) scrolls into view.
     pub(super) row_focus: Vec<FocusHandle>,
-    visible: bool,
+    pub(super) visible: bool,
     /// Settings › Keep on top, mirrored for the header's pin.
     pub(super) on_top: bool,
     /// The connect controls' cross-fade: last colours (bg, border, icon), the ones it fades from, a run id.
@@ -534,6 +534,8 @@ impl Panel {
         self.sync_scan(visible, cx);
         self.sync_receive(visible, cx);
         self.visible = visible;
+        // the tray's Show/Hide follows
+        cx.notify();
     }
 
     // ---------- commands ----------
@@ -554,14 +556,16 @@ impl Panel {
                     }
                     // core's selection (last target); at launch also the settings and whether a session already runs
                     let last = ports.catalog.last_target();
+                    let recent = ports.catalog.recent();
                     let launch = (!launched).then(|| (ports.catalog.settings().ok().map(|(v, _)| v), ports.tunnel.status().ok()));
-                    anyhow::Ok((groups, servers, protocols, lat, removed, last, launch))
+                    anyhow::Ok((groups, servers, protocols, lat, removed, last, recent, launch))
                 })
                 .await;
             this.update(cx, |this, cx| {
                 match loaded {
-                    Ok((groups, servers, protocols, lat, removed, last, launch)) => {
+                    Ok((groups, servers, protocols, lat, removed, last, recent, launch)) => {
                         this.store.protocols = protocols;
+                        this.store.recent = recent;
                         this.lat_method = lat;
                         // a removed selection falls back to the first server (set_catalog); say why
                         if !removed.is_empty() {
@@ -621,6 +625,10 @@ impl Panel {
 
     pub(super) fn on_status(&mut self, st: anyhow::Result<foxy_ipc::ServiceEvent>, cx: &mut Context<Self>) {
         let before = self.store.conn.clone();
+        let event = match &st {
+            Ok(foxy_ipc::ServiceEvent::Status { event, .. }) => Some(event.clone()),
+            _ => None,
+        };
         match st {
             Ok(ev) => {
                 self.store.apply_status(&ev, self.now_ms());
@@ -660,6 +668,25 @@ impl Panel {
         let key = (kind, matches!(kind, 1 | 2).then(|| self.store.shown().map(|s| s.id.clone())).flatten());
         if self.session_key.as_ref() != Some(&key) {
             let first = self.session_key.replace(key).is_none();
+            // core keeps the connected server (a refresh that removes it says so) and the recent list
+            if let Some(event) = event {
+                let ports = self.ports.clone();
+                cx.spawn(async move |this, cx| {
+                    let recent = cx.background_spawn(async move {
+                        ports.catalog.report_session(&event);
+                        ports.catalog.recent()
+                    })
+                    .await;
+                    this.update(cx, |this, cx| {
+                        if this.store.recent != recent {
+                            this.store.recent = recent;
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+                })
+                .detach();
+            }
             if !first {
                 // a run measures the path as it was: a connect or a disconnect ends it (latency and the speed
                 // test), and a looked-up public IP belongs to the path it was checked on
