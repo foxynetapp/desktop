@@ -2248,7 +2248,7 @@ dependencies = [
 
 [[package]]
 name = "foxy"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "country-boundaries",
@@ -2344,7 +2344,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-e2e"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "foxy-core",
@@ -2358,7 +2358,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-engine"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2405,7 +2405,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-ipc"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "foxy-core",
@@ -2483,7 +2483,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-probe"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "foxy-engine",
@@ -2493,7 +2493,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-service"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2610,7 +2610,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-updater"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -2663,7 +2663,7 @@ dependencies = [
 
 [[package]]
 name = "foxyctl"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "clap",
