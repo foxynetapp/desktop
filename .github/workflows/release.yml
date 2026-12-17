@@ -31,6 +31,12 @@ jobs:
       - if: runner.os == 'Linux'
         uses: ./desktop/.github/actions/linux-deps
       - uses: dtolnay/rust-toolchain@stable
+      # restores the cache ci.yml's release-cache job keeps on main
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+          shared-key: release
+          save-if: false
       - uses: actions/setup-go@v5
         with:
           go-version-file: desktop/engines/go/go.mod
