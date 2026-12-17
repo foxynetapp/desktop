@@ -144,7 +144,7 @@ mod tests {
         );
         assert_eq!(s.selected.as_ref().unwrap().id, "1");
         let status = |state, up_bytes, down_bytes| ServiceEvent::Status {
-            event: SessionEvent { state, up_bytes, down_bytes, connected_ms: None, notices: Vec::new() },
+            event: SessionEvent { state, up_bytes, down_bytes, connected_ms: None, notices: Vec::new(), traffic_mode: None },
             tunnel_if: Some("foxy-tun".into()),
             engine: Some("Xray 26.11.9".into()),
             ports: Default::default(),
@@ -163,7 +163,7 @@ mod tests {
         // the service's hint stands in for core's generic diagnosis
         let diagnosis = foxy_core::session::Diagnosis { message: "diag-engine-start".into(), kind: None, server: None };
         let failed = |hint: Option<&str>| ServiceEvent::Status {
-            event: SessionEvent { state: SessionState::Error { diagnosis: diagnosis.clone() }, up_bytes: 0, down_bytes: 0, connected_ms: None, notices: Vec::new() },
+            event: SessionEvent { state: SessionState::Error { diagnosis: diagnosis.clone() }, up_bytes: 0, down_bytes: 0, connected_ms: None, notices: Vec::new(), traffic_mode: None },
             tunnel_if: None,
             engine: None,
             ports: Default::default(),

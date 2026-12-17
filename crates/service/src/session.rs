@@ -74,7 +74,7 @@ impl Session {
         }
         let (tx, rx) = mpsc::channel();
         let idle = Published {
-            event: SessionEvent { state: SessionState::Disconnected, up_bytes: 0, down_bytes: 0, connected_ms: None, notices: Vec::new() },
+            event: SessionEvent { state: SessionState::Disconnected, up_bytes: 0, down_bytes: 0, connected_ms: None, notices: Vec::new(), traffic_mode: None },
             tunnel_if: None,
             engine: None,
             ports: Default::default(),
