@@ -73,6 +73,18 @@ pub fn image(t: &Theme) -> Arc<Image> {
     Arc::new(Image::from_bytes(ImageFormat::Png, png))
 }
 
+/// The average colour of the top row: the native title bar's colour, so it meets the panel without a seam.
+pub fn top_edge(t: &Theme) -> [u8; 3] {
+    let base = [t.bg.red, t.bg.green, t.bg.blue];
+    let glows = glows(t.mode);
+    let mut sum = [0f32; 3];
+    for x in 0..W {
+        let p = pixel(base, &glows, (x as f32 + 0.5) / W as f32, 0.);
+        (0..3).for_each(|c| sum[c] += p[c]);
+    }
+    sum.map(|c| (c / W as f32 * 255.).round() as u8)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -84,5 +96,17 @@ mod tests {
         let top = pixel(base, &g, 0.5, 0.0);
         let mid = pixel(base, &g, 0.5, 0.5);
         assert!(top[0] > 0.15 && top[0] > mid[0]);
+    }
+
+    #[test]
+    fn top_edge_is_the_base_warmed_by_the_top_glow() {
+        for mode in [Mode::Dark, Mode::Light] {
+            let t = Theme::for_mode(mode, false);
+            let [r, g, b] = top_edge(&t);
+            // brand orange over the base: more red than blue, and still a dark (or light) colour
+            assert!(r > b, "{mode:?}");
+            let lum = (r as u32 + g as u32 + b as u32) / 3;
+            assert!(if mode == Mode::Dark { lum < 90 } else { lum > 160 }, "{mode:?} {r} {g} {b}");
+        }
     }
 }

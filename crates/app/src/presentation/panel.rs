@@ -222,6 +222,8 @@ pub struct Panel {
     pub(super) ed_sheet_top: std::rc::Rc<std::cell::Cell<f32>>,
     focused_row: Option<usize>,
     pub(super) background: Arc<gpui::Image>,
+    /// The theme the native title bar was last given (`None`: not yet, or the OS reset it).
+    title_bar_dark: Option<bool>,
     /// Which address was just copied ("ip"/"dns"); its copy icon turns green for 1.2 s.
     pub(super) copied: Option<&'static str>,
     copied_task: Option<Task<()>>,
@@ -315,6 +317,8 @@ impl Panel {
             this.theme = Theme::for_mode(mode, this.theme.reduced_transparency);
             this.background = background::image(&this.theme);
             this.globe.update(cx, |g, cx| g.set_dark(mode == Mode::Dark, cx));
+            // GPUI just set the title bar to the OS theme
+            this.title_bar_dark = None;
             cx.notify();
         })
         .detach();
@@ -416,6 +420,7 @@ impl Panel {
             ed_scroll: ScrollHandle::new(),
             focused_row: None,
             background,
+            title_bar_dark: None,
             copied: None,
             copied_task: None,
             editor: None,
@@ -1294,6 +1299,12 @@ impl Render for Panel {
                 self.background = background::image(&self.theme);
                 self.globe.update(cx, |g, cx| g.set_dark(mode == Mode::Dark, cx));
             }
+        }
+        if self.title_bar_dark != Some(self.theme.dark_mode()) {
+            self.title_bar_dark = Some(self.theme.dark_mode());
+            let fg = self.theme.fg;
+            let text = [fg.red, fg.green, fg.blue].map(|c| (c * 255.).round() as u8);
+            crate::infrastructure::os::set_title_bar("Foxy", self.theme.dark_mode(), background::top_edge(&self.theme), text);
         }
         self.ed_remask(window, cx);
         #[cfg(feature = "fixtures")]
