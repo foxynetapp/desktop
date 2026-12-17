@@ -60,7 +60,20 @@ pub fn rules(c: &Config) -> Vec<Rule> {
 }
 
 #[cfg(windows)]
-pub use wfp::{disable, enable, hold, held};
+pub use wfp::{DnsGuard, disable, dns_guard, enable, hold, held};
+
+/// What [`dns_guard`] leaves reachable on port 53: the tunnel's DNS servers (plain addresses only) and the VPN servers
+/// (one may listen on 53 itself). Empty: no tunnel DNS to keep, so no guard.
+pub fn dns_allowed(dns: &[String], servers: &[std::net::IpAddr]) -> Vec<std::net::IpAddr> {
+    let dns: Vec<std::net::IpAddr> = dns.iter().filter_map(|d| d.parse().ok()).collect();
+    if dns.is_empty() {
+        return dns;
+    }
+    let mut r: Vec<_> = dns.into_iter().chain(servers.iter().copied()).collect();
+    r.sort();
+    r.dedup();
+    r
+}
 #[cfg(not(windows))]
 #[path = "linux/nft.rs"]
 mod nft;
@@ -237,6 +250,106 @@ mod wfp {
         }
     }
 
+    /// Port-53 block while an L3 tunnel without a TUN carries DNS: Windows asks every adapter's resolver, so the ISP's
+    /// would see each query. Open: loopback, the tunnel adapter `alias`, and `allowed` (wireguard-windows' blockDNS).
+    /// Its own dynamic session and fresh provider/sublayer keys: the kill switch never removes it, two attempts' guards
+    /// never touch each other, and a crash or drop takes it along.
+    pub struct DnsGuard(#[allow(dead_code)] Engine);
+
+    pub fn dns_guard(alias: &str, allowed: &[std::net::IpAddr]) -> Result<DnsGuard> {
+        if allowed.is_empty() {
+            bail!("no DNS server to allow");
+        }
+        // unlike the kill switch's PermitInterface, an unknown adapter is an error here: the block would take all DNS
+        let mut luid = NET_LUID_LH::default();
+        // SAFETY: NUL-terminated alias, out-parameter.
+        unsafe { ConvertInterfaceAliasToLuid(&HSTRING::from(alias), &mut luid) }.ok().map_err(|e| anyhow::anyhow!("DNS guard: no adapter {alias}: {e}"))?;
+        let e = open(true)?;
+        let (provider_key, sublayer_key) = (GUID::new()?, GUID::new()?);
+        // SAFETY: e.0 is an open engine; every struct passed lives until the call returns.
+        unsafe {
+            check(FwpmTransactionBegin0(e.0, 0), "begin")?;
+            let r = (|| {
+                let provider = FWPM_PROVIDER0 {
+                    providerKey: provider_key,
+                    displayData: FWPM_DISPLAY_DATA0 { name: PWSTR(w!("Foxy DNS guard").as_ptr() as _), description: PWSTR::null() },
+                    ..Default::default()
+                };
+                check(FwpmProviderAdd0(e.0, &provider, None), "provider")?;
+                let sub = FWPM_SUBLAYER0 {
+                    subLayerKey: sublayer_key,
+                    displayData: FWPM_DISPLAY_DATA0 { name: PWSTR(w!("Foxy DNS guard").as_ptr() as _), description: PWSTR::null() },
+                    providerKey: &provider_key as *const _ as *mut _,
+                    weight: 0xffff,
+                    ..Default::default()
+                };
+                check(FwpmSubLayerAdd0(e.0, &sub, None), "sublayer")?;
+                for layer in [FWPM_LAYER_ALE_AUTH_CONNECT_V4, FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4, FWPM_LAYER_ALE_AUTH_CONNECT_V6, FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6] {
+                    let v6 = layer == FWPM_LAYER_ALE_AUTH_CONNECT_V6 || layer == FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6;
+                    // loopback and anything on the tunnel itself (a resolver the server pushed over PPP/IPCP) stay open
+                    add(&e, &Rule::PermitLoopback, layer, provider_key, sublayer_key, 0)?;
+                    add(&e, &Rule::PermitInterface(alias.to_string()), layer, provider_key, sublayer_key, 0)?;
+                    dns_filter(&e, layer, sublayer_key, &[], FWP_ACTION_BLOCK, 0)?;
+                    let ips: Vec<_> = allowed.iter().filter(|ip| ip.is_ipv6() == v6).collect();
+                    if !ips.is_empty() {
+                        dns_filter(&e, layer, sublayer_key, &ips, FWP_ACTION_PERMIT, 15)?;
+                    }
+                }
+                Ok(())
+            })();
+            match r {
+                Ok(()) => check(FwpmTransactionCommit0(e.0), "commit")?,
+                Err(err) => {
+                    FwpmTransactionAbort0(e.0);
+                    return Err(err);
+                }
+            }
+        }
+        Ok(DnsGuard(e))
+    }
+
+    /// Remote port 53 (UDP and TCP: no protocol condition), to any of `ips` when given (a repeated field is an OR).
+    fn dns_filter(e: &Engine, layer: GUID, sublayer_key: GUID, ips: &[&std::net::IpAddr], action: FWP_ACTION_TYPE, weight: u8) -> Result<()> {
+        // Storage the conditions point into; must outlive FwpmFilterAdd0.
+        let mut v6: Vec<FWP_BYTE_ARRAY16> = ips.iter().filter_map(|ip| match ip {
+            std::net::IpAddr::V6(a) => Some(FWP_BYTE_ARRAY16 { byteArray16: a.octets() }),
+            _ => None,
+        }).collect();
+        let mut conds = vec![FWPM_FILTER_CONDITION0 {
+            fieldKey: FWPM_CONDITION_IP_REMOTE_PORT,
+            matchType: FWP_MATCH_EQUAL,
+            conditionValue: FWP_CONDITION_VALUE0 { r#type: FWP_UINT16, Anonymous: FWP_CONDITION_VALUE0_0 { uint16: 53 } },
+        }];
+        for ip in ips {
+            if let std::net::IpAddr::V4(a) = ip {
+                conds.push(FWPM_FILTER_CONDITION0 {
+                    fieldKey: FWPM_CONDITION_IP_REMOTE_ADDRESS,
+                    matchType: FWP_MATCH_EQUAL,
+                    conditionValue: FWP_CONDITION_VALUE0 { r#type: FWP_UINT32, Anonymous: FWP_CONDITION_VALUE0_0 { uint32: u32::from(*a) } },
+                });
+            }
+        }
+        for a in v6.iter_mut() {
+            conds.push(FWPM_FILTER_CONDITION0 {
+                fieldKey: FWPM_CONDITION_IP_REMOTE_ADDRESS,
+                matchType: FWP_MATCH_EQUAL,
+                conditionValue: FWP_CONDITION_VALUE0 { r#type: FWP_BYTE_ARRAY16_TYPE, Anonymous: FWP_CONDITION_VALUE0_0 { byteArray16: a } },
+            });
+        }
+        let filter = FWPM_FILTER0 {
+            displayData: FWPM_DISPLAY_DATA0 { name: PWSTR(w!("Foxy DNS guard").as_ptr() as _), description: PWSTR::null() },
+            layerKey: layer,
+            subLayerKey: sublayer_key,
+            weight: FWP_VALUE0 { r#type: FWP_UINT8, Anonymous: FWP_VALUE0_0 { uint8: weight } },
+            numFilterConditions: conds.len() as u32,
+            filterCondition: conds.as_mut_ptr(),
+            action: FWPM_ACTION0 { r#type: action, ..Default::default() },
+            ..Default::default()
+        };
+        // SAFETY: filter and everything it points to are alive for this call.
+        check(unsafe { FwpmFilterAdd0(e.0, &filter, None, None) }, "DNS guard filter")
+    }
+
     /// Removes everything under our provider (idempotent).
     pub fn disable() -> Result<()> {
         if super::portable() {
@@ -393,5 +506,41 @@ mod tests {
         assert!(r.contains(&Rule::PermitV4 { net: [192, 168, 0, 0], prefix: 16 }));
         assert!(r.contains(&Rule::PermitUdpRemotePort(67)) && r.contains(&Rule::PermitUdpRemotePort(547)));
         assert!(r.contains(&Rule::PermitInterface("foxy-tun".into())));
+    }
+
+    #[test]
+    fn dns_guard_allows_tunnel_dns_and_servers_only() {
+        let server: std::net::IpAddr = "203.0.113.7".parse().unwrap();
+        let dns = ["1.1.1.1".to_string(), "https://dns.example/dns-query".to_string(), "2606:4700::1111".to_string()];
+        let a = dns_allowed(&dns, &[server, server]);
+        assert_eq!(a, ["1.1.1.1".parse().unwrap(), server, "2606:4700::1111".parse().unwrap()]);
+        // no plain tunnel DNS: nothing to keep, so no guard (a block would leave no resolver)
+        assert!(dns_allowed(&["https://dns.example/dns-query".to_string()], &[server]).is_empty());
+    }
+
+    /// Admin only, live: the real WFP guard, documentation addresses only (nothing answers). Run elevated with
+    /// `--ignored dns_guard_smoke`.
+    #[cfg(windows)]
+    #[test]
+    #[ignore]
+    fn dns_guard_smoke_blocks_port_53_until_dropped() {
+        // TCP: a WFP block fails connect with "access denied" at once (a blocked UDP datagram is dropped silently);
+        // nothing answers at these addresses, so a permitted connect times out instead
+        let blocked = |to: &str| {
+            let e = std::net::TcpStream::connect_timeout(&to.parse().unwrap(), std::time::Duration::from_secs(1)).unwrap_err();
+            e.kind() == std::io::ErrorKind::PermissionDenied
+        };
+        assert!(dns_guard("no-such-adapter-foxy", &["192.0.2.53".parse().unwrap()]).is_err(), "an unknown adapter must fail");
+        let g = dns_guard("Loopback Pseudo-Interface 1", &["192.0.2.53".parse().unwrap()]).unwrap();
+        assert!(blocked("192.0.2.1:53"), "port 53 elsewhere must be blocked");
+        assert!(!blocked("192.0.2.53:53"), "the allowed server");
+        assert!(!blocked("192.0.2.1:443"), "other ports untouched");
+        // the system resolver (Dnscache, the leak itself): an uncached name needs the internet (nip.io answers)
+        use std::net::ToSocketAddrs;
+        let name = |n: u32| format!("10-1-2-3-{}-{n}.nip.io:80", std::process::id());
+        assert!(name(1).to_socket_addrs().is_err(), "the system resolver must not reach the adapter's DNS");
+        drop(g);
+        assert!(!blocked("192.0.2.1:53"), "open again after drop");
+        assert!(name(2).to_socket_addrs().is_ok(), "the system resolver works again after drop");
     }
 }
