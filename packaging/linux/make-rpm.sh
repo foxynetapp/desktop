@@ -16,7 +16,7 @@ src=$top/src
 mkdir -p "$src/geo" "$top/SPECS" "$top/RPMS"
 for f in foxy foxyctl foxy-service foxy-probe; do install -m 0755 "$from/$f" "$src/"; done
 install -m 0644 "$engines/libfoxy-engine.so" "$src/"
-[ -f "$engines/libcronet.so" ] && install -m 0644 "$engines/libcronet.so" "$src/"
+install -m 0644 "$engines/libcronet.so" "$src/"
 install -m 0644 "$geo/geoip.dat" "$geo/geosite.dat" "$src/geo/"
 cp "$here/foxy-service.service" "$here/foxy.desktop" "$repo/crates/app/assets/logo.svg" "$repo/LICENSE" "$repo/crates/app/assets/notices.txt" "$src/"
 cat > "$top/SPECS/foxy.spec" <<SPEC

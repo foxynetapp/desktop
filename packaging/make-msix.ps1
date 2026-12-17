@@ -25,7 +25,7 @@ $version = (Select-String -Path "$repo\Cargo.toml" -Pattern '^version = "(.+)"')
 $pkgVersion = "$version.0"
 # foxy-updater stays out: the Store updates the package
 $exes = 'foxy.exe', 'foxy-service.exe', 'foxy-probe.exe'
-$dlls = 'foxy-engine.dll', 'libcronet.dll'
+$dlls = 'foxy-engine.dll', 'libcronet.dll', 'wintun.dll'
 
 $service = [IO.File]::ReadAllText((Join-Path $From 'foxy-service.exe'), [Text.Encoding]::ASCII)
 foreach ($d in $dlls) {

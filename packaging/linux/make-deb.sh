@@ -17,7 +17,7 @@ install -d "$lib/geo" "$stage/usr/bin" "$stage/usr/lib/systemd/system" "$stage/u
   "$stage/usr/share/icons/hicolor/scalable/apps" "$stage/usr/share/doc/foxy" "$stage/DEBIAN"
 for f in foxy foxyctl foxy-service foxy-probe; do install -m 0755 "$from/$f" "$lib/"; done
 install -m 0644 "$engines/libfoxy-engine.so" "$lib/"
-[ -f "$engines/libcronet.so" ] && install -m 0644 "$engines/libcronet.so" "$lib/"
+install -m 0644 "$engines/libcronet.so" "$lib/"
 install -m 0644 "$geo/geoip.dat" "$geo/geosite.dat" "$lib/geo/"
 ln -s ../lib/foxy/foxy "$stage/usr/bin/foxy"
 ln -s ../lib/foxy/foxyctl "$stage/usr/bin/foxyctl"
