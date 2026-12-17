@@ -75,8 +75,25 @@ impl Fail {
     }
 }
 
+const AFTER_HELP: &str = "\
+Servers:
+  A SERVER is, in this order: id:<id>, an exact name (any case),
+  the # from `list`, a unique name prefix, a unique substring.
+  Several matches exit 4 and list the candidates. -g GROUP narrows
+  the lookup; groups resolve the same way. Scripts should use id:
+  (a subscription update may renumber the servers it re-imports).
+
+Exit codes:
+  0  Done (also: already connected or disconnected)
+  1  Foxy refused or the action failed
+  2  Usage error
+  3  Foxy unreachable (--no-start, didn't start, or version mismatch)
+  4  Not found or ambiguous
+  5  Connect failed (--wait, sub connect)
+  6  Timed out (Foxy goes on)";
+
 #[derive(Parser)]
-#[command(name = "foxyctl", version, about = "Control the Foxy VPN Client from a terminal.")]
+#[command(name = "foxyctl", version, about = "Control the Foxy VPN Client from a terminal.", after_long_help = AFTER_HELP)]
 struct Cli {
     /// Machine-readable output: one JSON object (one per line for streams); errors as JSON on stderr.
     #[arg(long, global = true)]
@@ -159,6 +176,8 @@ enum Cmd {
     },
     /// Print a shell completion script.
     Completions { shell: clap_complete::Shell },
+    /// Write the man pages (foxyctl.1 and one per subcommand) into DIR.
+    Man { dir: std::path::PathBuf },
 }
 
 #[derive(Subcommand)]
@@ -226,11 +245,14 @@ fn run(cli: Cli) -> Result<(), Fail> {
         clap_complete::generate(shell, &mut Cli::command(), "foxyctl", &mut std::io::stdout());
         return Ok(());
     }
+    if let Cmd::Man { dir } = cli.cmd {
+        return clap_mangen::generate_to(Cli::command(), &dir).map_err(|e| Fail::Other(format!("{}: {e}", dir.display())));
+    }
     let mut app = App::open(!cli.no_start)?;
     STRINGS.with(|s| *s.borrow_mut() = strings::Strings::load(&app.locale));
     let (json, timeout) = (cli.json, Duration::from_secs(cli.timeout));
     match cli.cmd {
-        Cmd::Completions { .. } => unreachable!(),
+        Cmd::Completions { .. } | Cmd::Man { .. } => unreachable!(),
         Cmd::Status => {
             let st = status(&mut app)?;
             if json {

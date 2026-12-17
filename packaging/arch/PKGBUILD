@@ -23,5 +23,7 @@ options=('!strip' '!debug')
 
 package() {
   bsdtar -xf data.tar.* -C "$pkgdir"
+  # Arch's zsh looks in site-functions; the .deb uses Debian's vendor-completions
+  mv "$pkgdir/usr/share/zsh/vendor-completions" "$pkgdir/usr/share/zsh/site-functions"
   install -Dm0644 "$pkgdir/usr/share/doc/foxy/copyright" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

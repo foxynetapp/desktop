@@ -174,6 +174,7 @@ See https://www.openstreetmap.org/copyright for how OpenStreetMap data may be us
 §> crate:clap_complete@4.6.12
 §> crate:clap_derive@4.6.9
 §> crate:clap_lex@1.1.2
+§> crate:clap_mangen@0.2.33
 §> crate:cmov@0.5.4
 §> crate:cobs@0.3.0
 §> crate:codepage-437@0.1.0
@@ -600,6 +601,7 @@ See https://www.openstreetmap.org/copyright for how OpenStreetMap data may be us
 §> crate:resvg@0.48.1
 §> crate:rgb@0.8.53
 §> crate:ring@0.17.14
+§> crate:roff@1.1.1
 §> crate:roxmltree@0.20.0
 §> crate:roxmltree@0.21.2
 §> crate:rusqlite@0.37.0
@@ -1605,6 +1607,11 @@ See https://www.openstreetmap.org/copyright for how OpenStreetMap data may be us
 § crate:clap_lex@1.1.2	clap_lex 1.1.2	MIT OR Apache-2.0
 §- LICENSE-APACHE
 §= 78
+§- LICENSE-MIT
+§= 18
+§ crate:clap_mangen@0.2.33	clap_mangen 0.2.33	MIT OR Apache-2.0
+§- LICENSE-APACHE
+§= 17
 §- LICENSE-MIT
 §= 18
 § crate:cmov@0.5.4	cmov 0.5.4	Apache-2.0 OR MIT
@@ -3587,6 +3594,11 @@ See https://www.openstreetmap.org/copyright for how OpenStreetMap data may be us
 §= 288
 §- LICENSE-other-bits
 §= 289
+§ crate:roff@1.1.1	roff 1.1.1	MIT OR Apache-2.0
+§- LICENSE-APACHE
+§= 17
+§- LICENSE-MIT
+§= 18
 § crate:roxmltree@0.20.0	roxmltree 0.20.0	MIT OR Apache-2.0
 §- LICENSE-APACHE
 §= 0

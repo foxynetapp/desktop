@@ -110,7 +110,8 @@ fixtures build.
     that certificate in Local Machine › Trusted People, and install it with `Add-AppxPackage`.
 - **Linux:**
   - `packaging/linux/make-deb.sh` (systemd unit, desktop entry with the `usub://` handler, `foxy` and `foxyctl` on
-    the PATH);
+    the PATH, foxyctl's man pages and bash/zsh/fish completions, which the packaged `foxyctl` generates with its
+    `man <dir>` and `completions <shell>` commands, so packaging runs on the build's architecture);
   - `packaging/linux/make-rpm.sh`, the same layout for Fedora (needs `rpmbuild`; library requirements come from its
     ELF scan);
   - `packaging/arch/PKGBUILD` (`foxy-bin`), which repackages the release `.deb` for the AUR;
