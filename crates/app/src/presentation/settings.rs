@@ -291,7 +291,7 @@ impl Panel {
             "/kill_switch" if data["kill_switch"] == true => Some(self.s.t("ui-set-ks-on")),
             "/traffic_mode" => {
                 let mode = self.choice_label("/traffic_mode", &data);
-                Some(match (&self.store.conn, self.store.selected.as_ref()) {
+                Some(match (&self.store.conn, self.store.shown()) {
                     (Conn::Connected, Some(s)) => self.s.t_with("ui-set-mode-now-reconnect", &[("mode", &mode), ("name", &s.name)]),
                     _ => self.s.t_with("ui-set-mode-now", &[("mode", &mode)]),
                 })
@@ -305,7 +305,7 @@ impl Panel {
         }
         self.set_apply(&data);
         if matches!(ptr, "/traffic_mode" | "/l3_routing" | "/tun_core") && self.store.conn == Conn::Connected
-            && let Some(id) = self.store.selected.as_ref().map(|s| s.id.clone())
+            && let Some(id) = self.store.shown().map(|s| s.id.clone())
         {
             self.connect(id, cx);
         }
@@ -327,12 +327,9 @@ impl Panel {
         }
     }
 
-    /// The first catalog load: the last target becomes the selection, the shell settings apply, and Auto-connect
+    /// The first catalog load (which selected the last target): the shell settings apply, and Auto-connect
     /// connects unless a session already runs (fixtures: only with FOXY_AUTOCONNECT).
     pub(in crate::presentation) fn on_launch(&mut self, data: Option<Value>, last: Option<String>, status: Option<foxy_ipc::ServiceEvent>, cx: &mut Context<Self>) {
-        if let Some(s) = last.as_ref().and_then(|id| self.store.server(id)).cloned() {
-            self.store.selected = Some(s);
-        }
         let Some(d) = data else { return };
         self.set_apply(&d);
         // first launch: no language picked yet, and never asked
@@ -818,7 +815,7 @@ impl Panel {
     /// over the swap (an installed one is told by the setup program, which also covers updates started outside Foxy).
     fn upd_before_quit(&mut self) {
         if matches!(self.store.conn, Conn::Connected | Conn::Connecting | Conn::Error { .. })
-            && let Some(s) = &self.store.selected
+            && let Some(s) = self.store.shown()
         {
             let _ = std::fs::write(resume_path(), &s.id);
         }

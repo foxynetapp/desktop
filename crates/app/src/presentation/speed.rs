@@ -162,7 +162,7 @@ impl Panel {
         let cancel = Arc::new(AtomicBool::new(false));
         self.speed = Speed::Running { phase: SpeedPhase::Ping, ping: None, down: 0, up: 0, pings: 0, since: Instant::now(), cancel: cancel.clone() };
         let live: Arc<Mutex<Live>> = Arc::new(Mutex::new((SpeedPhase::Ping, None, 0, 0, 0)));
-        let via_at = |p: &Panel| (p.store.conn == crate::application::model::Conn::Connected).then(|| p.store.selected.as_ref().map(|s| s.name.clone())).flatten();
+        let via_at = |p: &Panel| (p.store.conn == crate::application::model::Conn::Connected).then(|| p.store.shown().map(|s| s.name.clone())).flatten();
         let start = via_at(self);
         let (l2, c2) = (live.clone(), cancel.clone());
         let job = cx.background_spawn(async move {

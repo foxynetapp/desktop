@@ -251,7 +251,7 @@ impl Panel {
         let t = &self.theme;
         let l = look(st, t);
         let (from, to, run) = self.look_fade(st, &l);
-        let s = self.store.selected.clone();
+        let s = self.store.shown().cloned();
         glass_bar(t)
             .absolute()
             .top(px(66.))
@@ -411,7 +411,7 @@ impl Panel {
     /// Connected: the city label above the pin, with the disconnect button.
     fn pin_label(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let t = &self.theme;
-        let s = self.store.selected.clone();
+        let s = self.store.shown().cloned();
         let name = s.as_ref().map(|s| s.name.clone()).unwrap_or_default();
         let cc = s.as_ref().map(|s| s.country.clone()).unwrap_or_default();
         let city = s.as_ref().and_then(|s| s.city.clone()).unwrap_or_else(|| name.clone());
@@ -531,7 +531,7 @@ impl Panel {
 
     fn server_card(&self, st: State, cx: &mut Context<Self>) -> impl IntoElement {
         let t = &self.theme;
-        let s = self.store.selected.clone();
+        let s = self.store.shown().cloned();
         let name = s.as_ref().map(|s| s.name.clone()).unwrap_or_default();
         let group = s.as_ref().and_then(|s| self.store.groups.iter().find(|g| g.id == s.group_id)).map(|g| g.name.clone()).unwrap_or_default();
         let proto = s.as_ref().map(|s| if s.detail.is_empty() { s.protocol.clone() } else { format!("{} · {}", s.protocol, s.detail) }).unwrap_or_default();
@@ -580,7 +580,7 @@ impl Panel {
                     .rounded(px(8.))
                     .child(icon(Icon::Share, 17., t.muted))
                     .on_click(cx.listener(|this, _, window, cx| {
-                        if let Some(s) = this.store.selected.clone() {
+                        if let Some(s) = this.store.shown().cloned() {
                             this.open_share(super::share::ShareTarget::Server(s), false, window, cx);
                         }
                     })),
@@ -658,8 +658,8 @@ impl Panel {
         let t = &self.theme;
         let on = st == State::On;
         let s = &self.store;
-        // the selected server's last result in any state; tested only on request (the refresh button)
-        let sel = s.selected.as_ref().map(|x| x.id.clone());
+        // the shown server's last result in any state; tested only on request (the refresh button)
+        let sel = s.shown().map(|x| x.id.clone());
         let testing = sel.as_ref().is_some_and(|id| self.lat_testing.contains(id) || self.lat_queued.contains(id));
         let ping = sel.as_ref().and_then(|id| match s.latency.get(id) {
             Some(Latency::Ms { ms, .. }) => Some(*ms),
@@ -710,7 +710,7 @@ impl Panel {
     fn addresses(&self, st: State, cx: &mut Context<Self>) -> impl IntoElement {
         let t = &self.theme;
         let net = &self.store.net;
-        let ip_cc = if st == State::On { self.store.selected.as_ref().map(|s| s.country.clone()) } else { net.ip_country.clone() };
+        let ip_cc = if st == State::On { self.store.shown().map(|s| s.country.clone()) } else { net.ip_country.clone() };
         let dns_cc = if net.dns_lan { Some("LAN".to_string()) } else if st == State::On { ip_cc.clone() } else { None };
         let row = |key: &'static str, label: &'static str, value: Option<String>, cc: Option<String>, sep: bool, cx: &mut Context<Self>| {
             let full = value.clone().unwrap_or_default();
@@ -967,7 +967,7 @@ impl Panel {
 
         let speed = self.speed_card(on, cx);
 
-        let sel = s.selected.as_ref();
+        let sel = s.shown();
         let dash = || "—".to_string();
         let ping = sel.and_then(|x| match s.latency.get(&x.id) {
             Some(Latency::Ms { ms, .. }) => Some(*ms),

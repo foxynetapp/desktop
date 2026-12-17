@@ -99,7 +99,7 @@ impl Panel {
                 self.lat_testing.extend(ids.iter().cloned());
                 cx.notify();
                 // the connected server is measured through the tunnel, the rest by one probe run
-                let through = (self.store.conn == Conn::Connected).then(|| self.store.selected.as_ref().map(|s| s.id.clone())).flatten().filter(|s| ids.contains(s));
+                let through = (self.store.conn == Conn::Connected).then(|| self.store.shown().map(|s| s.id.clone())).flatten().filter(|s| ids.contains(s));
                 let real_delay = self.lat_method != "tcp";
                 let (ports, ids2) = (self.ports.clone(), ids.clone());
                 self.ctl_bg_then(reply, cx, move || {
@@ -227,7 +227,7 @@ impl Panel {
 
     fn ctl_connect(&mut self, target: Target, cx: &mut Context<Self>) -> Reply {
         let live = matches!(self.store.conn, Conn::Connected | Conn::Connecting);
-        let on = |id: &str| live && self.store.selected.as_ref().is_some_and(|s| s.id == id);
+        let on = |id: &str| live && self.store.live.as_deref() == Some(id);
         match target {
             Target::Last if live => {}
             Target::Last => match self.store.selected.clone() {
@@ -250,13 +250,13 @@ impl Panel {
             Conn::Error { reason } => (ctl::State::Error, Some(reason.clone())),
         };
         let on = state == ctl::State::Connected;
-        let latency_ms = s.selected.as_ref().and_then(|x| match s.latency.get(&x.id) {
+        let latency_ms = s.shown().and_then(|x| match s.latency.get(&x.id) {
             Some(Latency::Ms { ms, .. }) => Some(*ms),
             _ => None,
         });
         ctl::Status {
             state,
-            server: s.selected.as_ref().map(|x| self.ctl_server(x)),
+            server: s.shown().map(|x| self.ctl_server(x)),
             error,
             service_error: s.service_error.clone(),
             exit_ip: s.net.ip.clone().filter(|_| on),
@@ -289,7 +289,7 @@ impl Panel {
             latency_ms,
             latency_failed,
             selected,
-            connected: selected && s.conn == Conn::Connected,
+            connected: s.conn == Conn::Connected && s.live.as_deref() == Some(x.id.as_str()),
         }
     }
 

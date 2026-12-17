@@ -688,10 +688,12 @@ impl Panel {
         }
         e.doc.name = if name.trim().is_empty() { self.s.t("ui-ed-unnamed") } else { name.trim().to_string() };
         let doc = e.doc.clone();
+        let copy = e.mode == EdMode::Copy;
         let catalog = self.ports.catalog.clone();
         self.busy = true;
         cx.spawn(async move |this, cx| {
-            let r = cx.background_spawn(async move { catalog.save(&doc) }).await;
+            // a copy becomes the selection (core's last target, which the reload picks up)
+            let r = cx.background_spawn(async move { if copy { catalog.save_copy(&doc) } else { catalog.save(&doc) } }).await;
             this.update(cx, |this, cx| {
                 this.busy = false;
                 match r {
@@ -994,8 +996,11 @@ impl Panel {
             }
         }
         if e.stack.is_empty() {
-            if e.mode == EdMode::Copy {
-                col = col.child(note(Icon::Duplicate, self.s.t_with("ui-ed-copy-banner", &[("sub", e.doc.source.as_deref().unwrap_or(""))]), t));
+            // only a subscription server's copy: Duplicate of your own server has nothing to sync with
+            if e.mode == EdMode::Copy
+                && let Some(sub) = e.doc.source.as_deref()
+            {
+                col = col.child(note(Icon::Duplicate, self.s.t_with("ui-ed-copy-banner", &[("sub", sub)]), t));
             }
             col = col.child(heading(self.s.t("ui-ed-server"), t)).child(self.ed_text_field("n", self.s.t("ui-ed-name"), None, false, false, Some(self.s.t("ui-ed-name-ph")), cx)).child(self.ed_group(cx));
         }
