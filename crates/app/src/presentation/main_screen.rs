@@ -329,6 +329,7 @@ impl Panel {
                 .rounded_full()
                 .border(px(1.5))
                 .border_color(t.muted)
+                .bg(t.surface2)
                 .shadow(btn_glow(t))
                 .flex()
                 .flex_col()
