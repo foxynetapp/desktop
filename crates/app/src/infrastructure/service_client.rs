@@ -132,6 +132,7 @@ impl ServiceClient {
                     down_bytes: 0,
                     connected_ms: None,
                     notices: Vec::new(),
+                    traffic_mode: None,
                 },
                 tunnel_if: None,
                 engine: None,

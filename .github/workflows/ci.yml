@@ -19,7 +19,7 @@ concurrency:
 
 env:
   # The foxy-core release this app is built against (github.com/foxynetapp/core), checked out next to this repo.
-  CORE_REF: ${{ inputs.core_ref || 'v1.1.0' }}
+  CORE_REF: ${{ inputs.core_ref || 'v1.2.0' }}
   CARGO_TERM_COLOR: always
 
 jobs:

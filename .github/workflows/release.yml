@@ -9,7 +9,7 @@ permissions:
 
 env:
   # The foxy-core release this app is built against (github.com/foxynetapp/core).
-  CORE_REF: v1.1.0
+  CORE_REF: v1.2.0
   CARGO_TERM_COLOR: always
 
 jobs:

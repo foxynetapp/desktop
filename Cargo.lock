@@ -2271,7 +2271,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-amneziawg"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "foxy-wireguard",
@@ -2281,7 +2281,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-anytls"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "foxy-xray-common",
@@ -2291,7 +2291,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-core"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
@@ -2358,7 +2358,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-http"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "foxy-xray-common",
@@ -2368,7 +2368,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-hysteria"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "foxy-xray-common",
@@ -2378,7 +2378,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-hysteria2"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "percent-encoding",
@@ -2388,7 +2388,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-ikev2"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "foxy-systemvpn-common",
@@ -2407,7 +2407,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-l2tp"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "foxy-systemvpn-common",
@@ -2415,7 +2415,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-masque"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "foxy-xray-common",
@@ -2425,7 +2425,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-module"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "base64 0.22.1",
  "percent-encoding",
@@ -2437,7 +2437,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-naive"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "foxy-xray-common",
@@ -2447,7 +2447,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-openconnect"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "foxy-xray-common",
@@ -2457,7 +2457,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-openvpn"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "serde",
@@ -2466,7 +2466,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-pptp"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "foxy-systemvpn-common",
@@ -2502,7 +2502,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-shadowsocks"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "base64 0.22.1",
  "foxy-module",
@@ -2514,7 +2514,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-snell"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "foxy-xray-common",
@@ -2524,7 +2524,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-socks"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "base64 0.22.1",
  "foxy-module",
@@ -2535,7 +2535,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-ssh"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "foxy-xray-common",
@@ -2545,7 +2545,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-sstp"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "foxy-systemvpn-common",
@@ -2553,7 +2553,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-systemvpn-common"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "serde",
@@ -2562,7 +2562,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-tailcat"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "foxy-xray-common",
@@ -2572,7 +2572,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-tailscale"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "foxy-xray-common",
@@ -2582,7 +2582,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-trojan"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "foxy-xray-common",
@@ -2592,7 +2592,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-tuic"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "serde",
@@ -2615,7 +2615,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-vless"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "foxy-xray-common",
@@ -2625,7 +2625,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-vmess"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "base64 0.22.1",
  "foxy-module",
@@ -2636,7 +2636,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-wireguard"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "serde",
@@ -2645,7 +2645,7 @@ dependencies = [
 
 [[package]]
 name = "foxy-xray-common"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "foxy-module",
  "serde",
