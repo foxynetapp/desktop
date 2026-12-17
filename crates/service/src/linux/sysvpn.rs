@@ -74,7 +74,7 @@ pub fn up(engine: &foxy_engine::Engine, config: &str, front_router: bool, dns: &
         std::thread::sleep(Duration::from_millis(100));
     }
     let link = match p.kind {
-        Kind::Sstp => Link::Sstp(engine.sstp_start(config, &addr.to_string()).map_err(|e| (FailKind::Unreachable, e))?),
+        Kind::Sstp => Link::Sstp(engine.sstp_start(config, &addr.to_string()).map_err(|e| (sstp_fail_kind(&e), e))?),
         Kind::Ikev2 => {
             need("swanctl")?;
             let dir = RunDir::new()?;
@@ -208,6 +208,11 @@ impl Drop for FirewalldGre {
     fn drop(&mut self) {
         firewalld_rule("--remove-rich-rule", &self.0);
     }
+}
+
+/// The SSTP engine prefixes a refused server certificate (see `engines/go/sstp.go`); anything else didn't get through.
+fn sstp_fail_kind(e: &anyhow::Error) -> FailKind {
+    if e.to_string().starts_with("server certificate:") { FailKind::ServerCertificate } else { FailKind::Unreachable }
 }
 
 fn gre_rule(server: &str) -> String {

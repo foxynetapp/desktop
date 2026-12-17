@@ -123,6 +123,11 @@ func dialSSTP(ctx context.Context, dial func(ctx context.Context) (net.Conn, err
 		conn.SetDeadline(d)
 	}
 	if err := conn.HandshakeContext(ctx); err != nil {
+		// the hosts report this prefix as a refused certificate, not an unreachable server
+		var cert *tls.CertificateVerificationError
+		if errors.As(err, &cert) {
+			return nil, pppResult{}, fmt.Errorf("server certificate: %w", err)
+		}
 		return nil, pppResult{}, fmt.Errorf("TLS with the SSTP server: %w", err)
 	}
 	s := &sstpLink{conn: conn, r: bufio.NewReader(conn)}
