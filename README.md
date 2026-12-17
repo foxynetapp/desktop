@@ -42,8 +42,8 @@ Releases are on the [releases page](https://github.com/foxynetapp/desktop/releas
 - **Windows:** the setup program (`foxy-setup-<version>-win-x64.exe`), which installs Foxy and its Windows service
   for all users; or the portable zip: unpack it anywhere and run `foxy.exe`. The portable version's first Connect of
   each run asks for administrator permission.
-- **Linux:** a `.deb` (Debian, Ubuntu) or `.rpm` (Fedora), which install the `foxy-service` systemd unit; the AUR
-  package `foxy-bin` (Arch; `systemctl enable --now foxy-service` after installing); or an AppImage, which asks for root through
+- **Linux:** a `.deb` (Debian, Ubuntu), an `.rpm` (Fedora) and the AUR
+  package `foxy-bin` (Arch), which install and start the `foxy-service` systemd unit; or an AppImage, which asks for root through
   polkit on the first Connect of each run. IKEv2, L2TP and PPTP need the system packages for them (strongSwan
   with swanctl and its EAP plugins, go-l2tp or xl2tpd, ppp, pptp-linux); the `.deb` recommends them, and a connect that's missing one names the
   package to install. L2TP/IPsec also needs a strongSwan built with IKEv1, which some distributions leave out.
