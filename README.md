@@ -1,15 +1,40 @@
-# Foxy for Windows and Linux
+# Foxy: one VPN app for Windows and Linux
 
-Foxy is a VPN client for the servers and subscriptions you already have. It runs 24 protocols on one tunnel engine
-and imports USUB subscriptions ([the format](https://github.com/foxynetapp/usub)), share links, `.conf` / `.ovpn`
-files and QR codes. It has a kill switch, split routing by rule set, and three traffic modes: a TUN device, the system
-proxy, or a local SOCKS/HTTP proxy.
+![Foxy on the desktop, connected to a server in Frankfurt, next to the server list](docs/images/desktop-hero.png)
 
-This is the desktop app: one Rust code base with a GPUI interface that builds for Windows (x64) and Linux (x86_64).
-It does the same things as the Android app, and the protocol logic, subscription handling, routing and settings
-live in the shared core library.
+Foxy is a free, open-source VPN client for the servers and subscriptions you already have. Paste a link from your
+provider, check the preview and connect. It speaks 24 protocols, so WireGuard, OpenVPN, VLESS and Hysteria2 servers all
+live in one small window.
 
-## Protocols
+**[Download for Windows or Linux](https://github.com/foxynetapp/desktop/releases/latest)** · Windows x64, or Linux
+x86_64 as `.deb`, `.rpm`, AUR package or AppImage · [Which file do I need?](#install)
+
+> Foxy is an app, not a VPN service. It doesn't include or sell servers: you bring a server or a subscription from
+> any provider, or your own.
+
+## Add a server in seconds
+
+![Three steps: choose how to add, check the preview, connect](docs/images/desktop-add.png)
+
+Paste a link, scan a QR code from your screen or camera, open a `.conf` or `.ovpn` file, sign in to a provider, or
+receive a server from your phone on the same network. Foxy shows what it found before it saves anything.
+
+## You decide what goes through the VPN
+
+![Settings, routing rules and the server editor](docs/images/desktop-control.png)
+
+- **Kill switch:** blocks all traffic if the VPN drops (WFP on Windows, nftables on Linux).
+- **Split routing:** send domains, IP ranges, apps or whole rule sets through the proxy, directly, or block them.
+- **Three traffic modes:** the whole device (TUN), the system proxy, or a local SOCKS/HTTP proxy.
+- **Latency and speed tests:** find the fastest server before you connect.
+- **Chained proxies and per-server settings,** all in native forms. You never edit raw JSON.
+- **Keyboard first:** a command palette, shortcuts you can change, and `foxyctl` for the terminal.
+- **English and Persian,** dark and light themes, screen-reader labels.
+- **No telemetry.** [What Foxy requests from the network](#privacy) is a short list.
+
+## 24 protocols
+
+![All 24 protocols next to Foxy's protocol picker](docs/images/desktop-protocols.png)
 
 | Kind | Protocols | Engine |
 |---|---|---|
@@ -20,20 +45,21 @@ live in the shared core library.
 
 Core picks the engine for each server.
 
-## What's in it
+## Questions
 
-- One 400×800 panel: connect, the server list in a sheet, the live speed and data use, and a globe of where you exit.
-- Subscriptions: USUB status pills, load gauges, account limits and expiry, login subscriptions, provider routing,
-  and geo files delivered by the provider.
-- Server editor for every protocol, with typed fields (never raw JSON), chained proxies and per-server overrides.
-- Latency tests (TCP, real delay), a speed test, and "Fetch through" checks before you connect.
-- Kill switch: WFP on Windows, nftables on Linux.
-- Share as a link, QR code or file. Receive from a phone on the same network. Scan a QR code from the screen or a
-  camera.
-- `foxyctl`: the same commands from a terminal.
-- Dark and light themes, English and Persian (right to left), keyboard first, screen reader labels.
-- No telemetry. The only network requests are the ones you trigger (connect, refresh, tests) and the public IP check on the main screen
-  (`cloudflare.com/cdn-cgi/trace`).
+**Is Foxy free?** Yes. The app is free and open source. Your VPN provider may charge for its servers.
+
+**Does Foxy come with servers?** No. You add your own server or a subscription from any provider.
+
+**Do I need administrator rights?** The Windows installer sets up a service once. The portable version asks for
+permission on the first Connect of each run.
+
+**Is there a phone version?** Yes, for [Android](https://github.com/foxynetapp/android).
+
+## Privacy
+
+No telemetry. The only network requests are the ones you trigger (connect, refresh, tests) and the public IP check on
+the main screen (`cloudflare.com/cdn-cgi/trace`).
 
 ## Install
 
@@ -55,7 +81,12 @@ their package manager.
 
 To build it yourself, see [docs/building.md](docs/building.md).
 
-## Documentation
+## For developers
+
+One Rust code base with a GPUI interface builds both the Windows and the Linux app. The protocol logic, subscription
+handling, routing and settings live in [foxy-core](https://github.com/foxynetapp/core), shared with the Android app.
+
+### Documentation
 
 - [docs/design.md](docs/design.md): how the interface is meant to look and behave.
 - [docs/architecture.md](docs/architecture.md): the processes, how they talk, and what each OS layer does.
